@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Relógio</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f5f7, #1e1e1f);
+  --side: light-dark(#e9e9ec, #2a2a2c);
+  --group: light-dark(#ffffff, #2c2c2e);
+  --line: light-dark(rgba(0,0,0,.1), rgba(255,255,255,.09));
+  --text: light-dark(#1d1d1f, #f5f5f7);
+  --muted: light-dark(#5f5f66, #a8a8ae);
+  --accent: #0071e3;
+  --accent-text: light-dark(#0062c4, #5aa9ff);
+  --danger: light-dark(#c9271c, #ff6961);
+  --ok: light-dark(#1f8a3b, #4cd964);
+  --hover: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.06));
+  --sel: light-dark(rgba(0,113,227,.14), rgba(10,132,255,.24));
+  --radius: 10px;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Ubuntu, sans-serif;
+  accent-color: var(--accent);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; scrollbar-color: var(--line) transparent; }
+::selection { background: var(--sel); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid rgba(0,113,227,.55); outline-offset: 2px; border-radius: 6px; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.num { font-variant-numeric: tabular-nums; }
+
+.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100%; }
+.side { background: var(--side); border-right: 1px solid var(--line); padding: 20px 12px; position: sticky; top: 0; height: 100vh; }
+.brand { display: flex; gap: 10px; align-items: center; padding: 4px 8px 18px; }
+.brand b { display: block; font-size: 15px; }
+.brand small { color: var(--muted); }
+.cube { width: 34px; height: 34px; border-radius: 8px; background: #111; border: 1px solid #3a3a3c; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.cube i { width: 22px; height: 18px; border-radius: 2px; background: #000; border: 1px solid #333; display: grid; place-items: center; font: 600 7px/1 system-ui; color: #fff; font-style: normal; }
+nav { display: grid; gap: 2px; }
+nav a { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; color: var(--text); text-decoration: none; }
+nav a:hover { background: var(--hover); }
+nav a[aria-current="page"] { background: var(--sel); font-weight: 600; }
+.tile { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; color: #fff; }
+.tile svg { width: 15px; height: 15px; stroke-width: 2; }
+.t-gray { background: #8e8e93; } .t-orange { background: #f08a00; } .t-purple { background: #9b59d0; } .t-blue { background: #0a7cf0; }
+
+main { padding: 32px 40px 64px; max-width: 880px; width: 100%; }
+section[hidden] { display: none; }
+h1 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; letter-spacing: -.01em; }
+.lead { color: var(--muted); margin: 0 0 24px; max-width: 62ch; }
+h2 { font-size: 13px; font-weight: 600; margin: 28px 0 8px 4px; color: var(--muted); }
+
+.group { background: var(--group); border-radius: var(--radius); border: 1px solid var(--line); overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .label { flex: 1; min-width: 0; }
+.row .label small { display: block; color: var(--muted); font-size: 12px; }
+.row .val { color: var(--muted); text-align: right; }
+
+.btn { border: 1px solid var(--line); background: var(--group); border-radius: 7px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: #0062c4; }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: .45; cursor: default; box-shadow: none; }
+.icon-btn { border: 0; background: none; padding: 5px; border-radius: 6px; cursor: pointer; color: var(--muted); display: grid; place-items: center; }
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.icon-btn:disabled { opacity: .3; cursor: default; background: none; }
+.icon-btn.del:hover { color: var(--danger); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
+.actions .note { margin-right: auto; color: var(--muted); font-size: 12px; }
+
+.field { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 4px 8px; }
+input[type=number].field { width: 76px; text-align: right; }
+input[type=range] { width: 200px; }
+.unit { color: var(--muted); font-size: 12px; margin-left: -6px; }
+
+/* Estado */
+.overview { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: start; }
+.device { width: 272px; padding: 16px; border-radius: 18px; background: #161617; border: 1px solid #3a3a3c; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+.screen { width: 240px; height: 240px; background: #000; color: #fff; position: relative; overflow: hidden; display: grid; place-items: center; transition: opacity .25s; }
+.screen img { max-width: 240px; max-height: 240px; display: block; }
+.device-caption { margin-top: 12px; color: #a8a8ae; font-size: 12px; text-align: center; }
+.alert { display: flex; gap: 12px; padding: 12px 14px; border-radius: var(--radius); background: light-dark(#fff4e5, #3a2a12); border: 1px solid light-dark(#f3c98b, #6b4a1c); margin-bottom: 20px; }
+.alert svg { color: #f08a00; margin-top: 2px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--ok); margin-right: 6px; vertical-align: 1px; }
+.dot.off { background: var(--muted); }
+
+/* Rotação */
+.thumb { width: 36px; height: 36px; border-radius: 6px; background: #000; display: grid; place-items: center; overflow: hidden; flex: none; color: #fff; }
+.thumb img { width: 100%; height: 100%; object-fit: contain; }
+.live { font-size: 11px; color: var(--ok); font-weight: 600; }
+.missing { color: var(--danger); }
+.empty { padding: 22px 16px; color: var(--muted); text-align: center; }
+.add-row select { max-width: 260px; }
+
+/* GIFs */
+.drop { border: 1.5px dashed var(--line); border-radius: var(--radius); padding: 22px; text-align: center; color: var(--muted); transition: background .15s, border-color .15s; }
+.drop.over { background: var(--sel); border-color: var(--accent); color: var(--text); }
+.drop label { color: var(--accent-text); cursor: pointer; font-weight: 600; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.queue { margin-top: 10px; }
+.queue .row { min-height: 38px; font-size: 13px; }
+.bar { width: 120px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .15s; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
+.gif { background: var(--group); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.gif .pic { aspect-ratio: 1; background: #000; display: grid; place-items: center; }
+.gif .pic img { max-width: 100%; max-height: 100%; }
+.gif .meta { display: flex; align-items: center; gap: 6px; padding: 8px 6px 8px 10px; }
+.gif .meta div { flex: 1; min-width: 0; }
+.gif .meta b { display: block; font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gif .meta small { color: var(--muted); font-size: 12px; }
+.confirm { color: var(--danger); font-size: 12px; font-weight: 600; border: 0; background: none; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.confirm:hover { background: var(--hover); }
+
+/* Ajustes */
+.seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 3px 14px; border-radius: 5px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--group); box-shadow: 0 1px 3px rgba(0,0,0,.18); font-weight: 600; }
+.range { display: flex; align-items: center; gap: 10px; }
+.range output { width: 40px; text-align: right; color: var(--muted); }
+
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; background: light-dark(#1d1d1f, #f5f5f7); color: light-dark(#fff, #1d1d1f); padding: 9px 16px; border-radius: 20px; box-shadow: 0 6px 20px rgba(0,0,0,.25); transition: opacity .2s, transform .2s cubic-bezier(.2,.8,.2,1); max-width: calc(100% - 32px); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.err { background: var(--danger); color: #fff; }
+.skeleton { color: transparent; background: var(--line); border-radius: 4px; }
+
+svg.face { width: 100%; height: auto; fill: none; stroke: none; stroke-width: 1; display: block; }
+.screen svg.face { width: 240px; height: 240px; }
+.main-mode { margin-bottom: 20px; }
+.faces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; padding: 12px; }
+.face-opt { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 8px 6px; cursor: pointer; display: grid; gap: 6px; justify-items: center; font-size: 12px; }
+.face-opt svg.face { border-radius: 6px; }
+.face-opt:hover { background: var(--hover); }
+.face-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--sel); font-weight: 600; }
+
+@media (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .side { position: sticky; height: auto; padding: 10px 12px 8px; z-index: 2; border-right: 0; border-bottom: 1px solid var(--line); }
+  .brand { padding: 0 4px 8px; }
+  nav { grid-template-columns: repeat(4, 1fr); }
+  nav a { flex-direction: column; gap: 4px; padding: 6px 2px; font-size: 12px; }
+  main { padding: 20px 14px 56px; }
+  .overview { grid-template-columns: 1fr; justify-items: center; }
+  .overview .group { width: 100%; }
+  input[type=range] { width: 130px; }
+  .row { flex-wrap: wrap; gap: 8px 10px; }
+  .faces { grid-template-columns: repeat(3, 1fr); }
+  .seg.wide { display: grid; width: 100%; }
+  .add-row .row .label { flex-basis: 100%; }
+  .actions .note { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-status" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 15l3-3 2 2 3-4"/></symbol>
+  <symbol id="i-rot" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.5"/><path d="M4 20v-4.5h4.5"/></symbol>
+  <symbol id="i-gif" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M21 15l-5-5-8 9"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 17h3M12 17h7"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="cube" aria-hidden="true"><i>12:00</i></div><div><b>Relógio</b><small id="ver" class="num">conectando…</small></div></div>
+    <nav aria-label="Seções">
+      <a href="#estado" data-pane="estado"><span class="tile t-gray"><svg><use href="#i-status"/></svg></span>Estado</a>
+      <a href="#rotacao" data-pane="rotacao"><span class="tile t-orange"><svg><use href="#i-rot"/></svg></span>Rotação</a>
+      <a href="#gifs" data-pane="gifs"><span class="tile t-purple"><svg><use href="#i-gif"/></svg></span>GIFs</a>
+      <a href="#ajustes" data-pane="ajustes"><span class="tile t-blue"><svg><use href="#i-sliders"/></svg></span>Ajustes</a>
+    </nav>
+  </aside>
+
+  <main>
+    <section id="p-estado">
+      <h1>Estado</h1>
+      <p class="lead">O que o relógio está mostrando agora e como ele está.</p>
+      <div class="alert" id="safe" hidden><svg><use href="#i-warn"/></svg><div><b>Modo seguro</b><br>O relógio reiniciou por uma falha e deixou a rotação de lado, mostrando só hora e clima. Confira os GIFs e salve a rotação de novo para voltar ao normal.</div></div>
+      <div class="group main-mode">
+        <div class="row"><div class="label">Tela principal<small id="mode-help">&nbsp;</small></div>
+          <div class="seg wide" role="group" aria-label="Tela principal" id="card-mode"><button data-v="0">Claude por cima</button><button data-v="1">Só quando precisar de mim</button><button data-v="2">Só GIF e relógio</button></div></div>
+      </div>
+      <div class="overview">
+        <div>
+          <div class="device"><div class="screen" id="screen" aria-label="Tela do relógio"></div></div>
+          <div class="device-caption" id="screen-caption">&nbsp;</div>
+        </div>
+        <div class="group" id="facts"></div>
+      </div>
+    </section>
+
+    <section id="p-rotacao" hidden>
+      <h1>Rotação</h1>
+      <p class="lead">A sequência que passa na tela quando o cartão do Claude não está por cima. Cada item fica o tempo indicado e depois vem o próximo.</p>
+      <div class="group" id="rot-list"></div>
+      <div class="group add-row" style="margin-top:12px">
+        <div class="row">
+          <div class="label">Adicionar à rotação</div>
+          <select class="field" id="rot-add" aria-label="Item para adicionar"></select>
+          <button class="btn" id="rot-add-btn"><svg><use href="#i-plus"/></svg>Adicionar</button>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="note num" id="rot-count"></span>
+        <button class="btn" id="rot-undo" disabled>Desfazer mudanças</button>
+        <button class="btn primary" id="rot-save" disabled>Salvar rotação</button>
+      </div>
+    </section>
+
+    <section id="p-gifs" hidden>
+      <h1>GIFs</h1>
+      <p class="lead">Os GIFs guardados no relógio. Cabem até 240×240 pixels; maior que isso, reduza antes (no PC, <code>clock_api.py gif add</code> reduz sozinho).</p>
+      <div class="drop" id="drop">
+        <svg style="width:22px;height:22px;margin-bottom:4px"><use href="#i-upload"/></svg><br>
+        Arraste GIFs para cá ou <label for="file">escolha no computador</label>
+        <input type="file" id="file" accept="image/gif" multiple>
+      </div>
+      <div class="group queue" id="queue" hidden></div>
+      <div class="grid" id="gif-grid"></div>
+      <p class="lead num" id="gif-space" style="margin-top:14px"></p>
+    </section>
+
+    <section id="p-ajustes" hidden>
+      <h1>Ajustes</h1>
+      <p class="lead">Cada mudança vale na hora e fica salva no relógio.</p>
+      <h2>Modelo do relógio</h2>
+      <div class="group"><div class="faces" id="faces" role="group" aria-label="Modelo do relógio"></div></div>
+      <h2>Tela</h2>
+      <div class="group">
+        <div class="row"><div class="label">Brilho</div><div class="range"><input type="range" min="0" max="100" id="s-brightness" aria-label="Brilho"><output class="num" for="s-brightness"></output></div></div>
+        <div class="row"><div class="label">Gama<small>Curva dos tons médios. 1 é a de fábrica; os outros clareiam ou escurecem o meio sem mexer nas cores.</small></div>
+          <div class="seg" role="group" aria-label="Gama" id="s-gamma"><button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button></div></div>
+      </div>
+      <h2>Modo noturno</h2>
+      <div class="group">
+        <div class="row"><div class="label">Brilho à noite</div><div class="range"><input type="range" min="0" max="100" id="s-night_brightness" aria-label="Brilho à noite"><output class="num" for="s-night_brightness"></output></div></div>
+        <div class="row"><div class="label">Começa às</div><select class="field num" id="s-night_start" aria-label="Começa às"></select></div>
+        <div class="row"><div class="label">Termina às</div><select class="field num" id="s-night_end" aria-label="Termina às"></select></div>
+      </div>
+      <h2>Clima</h2>
+      <div class="group">
+        <div class="row"><div class="label">Cidade<small>Como no OpenWeatherMap, por exemplo “Curitiba” ou “Sao Paulo,BR”.</small></div>
+          <input class="field" id="s-city" maxlength="32" aria-label="Cidade" style="width:180px"><button class="btn" id="s-city-save" hidden>Salvar</button></div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  el.append(...kids.flat().filter(k => k != null && k !== false));
+  return el;
+};
+const icon = id => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#" + id); s.append(u); s.setAttribute("aria-hidden", "true"); return s; };
+const gifUrl = name => "/gif/file?name=" + encodeURIComponent(name);
+const kb = n => n >= 1048576 ? (n / 1048576).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+
+// o relógio atende um pedido por vez: tudo passa por esta fila
+let chain = Promise.resolve();
+function queued(fn) { const p = chain.then(fn); chain = p.catch(() => {}); return p; }
+function api(path, opt) {
+  return queued(async () => {
+    const r = await fetch(path, opt);
+    const t = await r.text();
+    if (!r.ok) throw new Error(t || "o relógio respondeu " + r.status);
+    return t;
+  });
+}
+const getJson = async p => JSON.parse(await api(p));
+// imagens também passam pela fila: o navegador abriria até 6 conexões de uma vez e o relógio tem pouca memória
+function blobUrl(url) {
+  return queued(async () => {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("o relógio respondeu " + r.status);
+    return URL.createObjectURL(await r.blob());
+  });
+}
+const thumbs = new Map();  // nome do GIF → promessa da URL local
+function gifImg(name, alt = "") {
+  const img = h("img", { alt });
+  if (!thumbs.has(name)) thumbs.set(name, blobUrl(gifUrl(name)));
+  thumbs.get(name).then(u => img.src = u, () => thumbs.delete(name));
+  return img;
+}
+function forgetGif(name) {
+  const p = thumbs.get(name);
+  thumbs.delete(name);
+  if (p) p.then(URL.revokeObjectURL, () => {});
+}
+let cardUrl = "";
+function loadCard(img) {
+  blobUrl("/card/file").then(u => { if (cardUrl) URL.revokeObjectURL(cardUrl); cardUrl = img.src = u; }, () => {});
+}
+
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.className = "toast show" + (err ? " err" : "");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = "toast" + (err ? " err" : ""), err ? 5000 : 2200);
+}
+const fail = e => toast(e.message || String(e), true);
+
+// ---------- navegação ----------
+const panes = ["estado", "rotacao", "gifs", "ajustes"];
+function showPane() {
+  const id = panes.includes(location.hash.slice(1)) ? location.hash.slice(1) : "estado";
+  for (const p of panes) $("#p-" + p).hidden = p !== id;  // seções com id diferente do link: o navegador não rola até elas
+  scrollTo(0, 0);
+  for (const a of document.querySelectorAll("nav a")) a.dataset.pane === id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  if (id === "gifs") loadGifs().catch(fail);
+  if (id === "rotacao") (same() ? loadRotation() : refreshLibrary()).catch(fail);  // não perde rotação ainda não salva
+  if (id === "ajustes") loadSettings().catch(fail);
+}
+addEventListener("hashchange", showPane);
+
+// ---------- modelos do relógio: espelho do que o firmware desenha (faces.cpp) ----------
+const NS = "http://www.w3.org/2000/svg";
+const C = { white: "#fff", orange: "#ffb400", grey: "#d3d3d3", dim: "#6b696b", amber: "#ffb000", ghost: "#291400" };
+const FACE_NAMES = ["Clássico", "Gigante", "Analógico", "Retrô", "Por extenso"];
+const DAYS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const SEG = [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F];
+const pad = n => String(n).padStart(2, "0");
+function S(tag, a = {}, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in a) e.setAttribute(k, a[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+const T = (x, y, text, size, fill, anchor = "middle", weight = 400) =>
+  S("text", { x, y, fill, "font-size": size, "font-weight": weight, "text-anchor": anchor, "dominant-baseline": "central", "font-family": "system-ui, sans-serif" }, text);
+const dateText = d => `${DAYS[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+function polar(deg, r) { const a = (deg - 90) * Math.PI / 180; return [120 + Math.cos(a) * r, 120 + Math.sin(a) * r]; }
+const hand = (deg, len, w, tail, fill) =>
+  S("polygon", { fill, points: [polar(deg, len), polar(deg - 90, w), polar(deg + 180, tail), polar(deg + 90, w)].map(p => p.join(",")).join(" ") });
+function seven(g, x, y, w, hh, th, mask) {
+  const half = hh / 2, r = th / 2, hx = x + r + 1, hw = w - th - 2, vh = half - r - 2;
+  [[hx, y, hw, th], [x + w - th, y + r + 1, th, vh], [x + w - th, y + half + 1, th, vh], [hx, y + hh - th, hw, th],
+   [x, y + half + 1, th, vh], [x, y + r + 1, th, vh], [hx, y + half - r, hw, th]]
+    .forEach(([sx, sy, sw, sh], i) => g.append(S("rect", { x: sx, y: sy, width: sw, height: sh, rx: r, fill: mask & (1 << i) ? C.amber : C.ghost })));
+}
+function timeWords(hr, m) {
+  const U = ["", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove"];
+  const TEEN = ["dez", "onze", "doze", "treze", "catorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+  const TENS = ["", "", "vinte", "trinta", "quarenta", "cinquenta"];
+  const HRS = ["", "uma", "duas", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze"];
+  const num = n => n < 10 ? U[n] : n < 20 ? TEEN[n - 10] : TENS[Math.floor(n / 10)] + (n % 10 ? " e " + U[n % 10] : "");
+  const hour = hr === 0 ? "meia-noite" : hr === 12 ? "meio-dia" : hr % 12 === 1 ? "é uma" : "são " + HRS[hr % 12];
+  const min = m === 0 ? "em ponto" : m === 30 ? "e meia" : "e " + num(m);
+  const period = hr === 0 || hr === 12 ? "" : hr < 6 ? "da madrugada" : hr < 12 ? "da manhã" : hr < 18 ? "da tarde" : "da noite";
+  return [hour, min, period];
+}
+function wrapWords(text, max = 15) {
+  if (text.length <= max) return [text];
+  let cut = -1;
+  for (let i = text.indexOf(" "); i >= 0 && i <= max; i = text.indexOf(" ", i + 1)) cut = i;
+  return cut < 0 ? [text] : [text.slice(0, cut), text.slice(cut + 1)];
+}
+function faceSvg(kind, d, w) {
+  const svg = S("svg", { viewBox: "0 0 240 240", class: "face", "aria-hidden": "true" });
+  svg.append(S("rect", { width: 240, height: 240, fill: "#000" }));
+  const hh = d.getHours(), mm = d.getMinutes(), ss = d.getSeconds(), temp = w.temp, date = dateText(d);
+  if (kind === 1) {
+    svg.append(T(120, 68, pad(hh), 92, C.white, "middle", 700), T(120, 152, pad(mm), 92, C.orange, "middle", 700), T(14, 214, date, 22, C.grey, "start"));
+    if (temp != null) svg.append(T(228, 214, temp + "°", 22, C.orange, "end"));
+  } else if (kind === 2) {
+    for (let i = 0; i < 60; i++) {
+      if (i % 5) {
+        const [x, y] = polar(i * 6, 109);
+        svg.append(S("circle", { cx: x, cy: y, r: 1.2, fill: C.dim }));
+      } else {
+        const [x0, y0] = polar(i * 6, 100), [x1, y1] = polar(i * 6, 112);
+        svg.append(S("line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: i % 15 ? C.grey : C.white, "stroke-width": i % 15 ? 2 : 3 }));
+      }
+    }
+    if (temp != null) svg.append(T(120, 70, temp + "°", 22, C.grey));
+    svg.append(T(120, 170, date, 14, C.grey), hand((hh % 12) * 30 + mm * .5, 58, 5, 12, C.white), hand(mm * 6, 88, 4, 14, C.white));
+    const [sx, sy] = polar(ss * 6, 98), [tx, ty] = polar(ss * 6 + 180, 18);
+    svg.append(S("line", { x1: tx, y1: ty, x2: sx, y2: sy, stroke: C.orange, "stroke-width": 2 }),
+      S("circle", { cx: 120, cy: 120, r: 5, fill: C.orange }), S("circle", { cx: 120, cy: 120, r: 2, fill: "#000" }));
+  } else if (kind === 3) {
+    svg.append(T(120, 22, ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SAB"][d.getDay()], 24, C.amber, "middle", 700));
+    const g = S("g"), dd = d.getDate(), mo = d.getMonth() + 1, colon = ss % 2 === 0 ? C.amber : C.ghost;
+    [[14, Math.floor(hh / 10)], [66, hh % 10], [130, Math.floor(mm / 10)], [182, mm % 10]].forEach(([x, n]) => seven(g, x, 46, 44, 88, 9, SEG[n]));
+    g.append(S("rect", { x: 115, y: 68, width: 10, height: 10, rx: 2, fill: colon }), S("rect", { x: 115, y: 102, width: 10, height: 10, rx: 2, fill: colon }));
+    [[14, Math.floor(dd / 10)], [40, dd % 10], [74, Math.floor(mo / 10)], [100, mo % 10]].forEach(([x, n]) => seven(g, x, 168, 22, 40, 5, SEG[n]));
+    g.append(S("rect", { x: 66, y: 203, width: 5, height: 5, fill: C.amber }));
+    const ok = temp != null && temp > -10 && temp < 100;
+    seven(g, 158, 168, 22, 40, 5, !ok || temp < 0 ? 0x40 : temp >= 10 ? SEG[Math.floor(temp / 10)] : 0);
+    seven(g, 184, 168, 22, 40, 5, !ok ? 0x40 : SEG[Math.abs(temp) % 10]);
+    g.append(S("circle", { cx: 218, cy: 174, r: 4.5, fill: "none", stroke: ok ? C.amber : C.ghost, "stroke-width": 2 }));
+    svg.append(g);
+  } else if (kind === 4) {
+    const [hour, min, period] = timeWords(hh, mm);
+    const lines = [[hour, C.white], ...wrapWords(min).map(t => [t, C.orange]), ...(period ? [[period, C.dim]] : [])];
+    let y = 100 - (lines.length - 1) * 17;
+    for (const [t, c] of lines) { svg.append(T(18, y, t, 24, c, "start")); y += 34; }
+    svg.append(T(18, 218, date, 14, C.grey, "start"));
+    if (temp != null) svg.append(T(224, 218, temp + "°", 14, C.orange, "end"));
+  } else {
+    svg.append(T(120, 20, w.city || "", 15, C.grey), T(120, 80, `${pad(hh)}:${pad(mm)}`, 52, C.white, "middle", 700), T(120, 137, date, 24, C.grey));
+    if (temp != null) svg.append(T(120, 180, temp + "° C", 26, C.orange), T(120, 212, w.desc || "", 14, C.grey));
+    else svg.append(T(120, 195, "sem clima", 14, C.dim));
+  }
+  return svg;
+}
+const weatherInfo = () => ({ temp: clockState ? clockState.temp : null, desc: clockState ? clockState.weather_desc : "", city: cityName });
+const currentFace = () => clockState ? clockState.face : 0;
+const faceButtons = FACE_NAMES.map((name, i) => h("button", { class: "face-opt", "aria-pressed": "false", onclick: () => set("face", i, "Modelo") }, faceSvg(i, new Date(), { temp: null }), name));
+$("#faces").append(...faceButtons);
+
+// ---------- estado ----------
+let clockState = null, library = [];
+function uptime(s) {
+  const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d} d ${hh} h` : hh ? `${hh} h ${m} min` : `${m} min`;
+}
+function signal(rssi) {
+  const q = rssi >= -55 ? "ótimo" : rssi >= -67 ? "bom" : rssi >= -75 ? "fraco" : "muito fraco";
+  return `${q} (${rssi} dBm)`;
+}
+function screenLabel(s) {
+  if (s.screen === "card") return "Cartão do Claude";
+  if (s.screen.startsWith("gif:")) return "GIF " + s.screen.slice(4);
+  return "Relógio (" + FACE_NAMES[s.face] + ")";
+}
+let shownScreen = "", cardAt = 0;
+function drawScreen(s) {
+  const scr = $("#screen");
+  scr.style.opacity = .55 + s.backlight / 220;
+  if (s.screen !== shownScreen) {
+    shownScreen = s.screen;
+    scr.replaceChildren();
+    if (s.screen === "card") { const img = h("img", { id: "card-img", alt: "Cartão do Claude" }); scr.append(img); loadCard(img); cardAt = Date.now(); }
+    else if (s.screen.startsWith("gif:")) scr.append(gifImg(s.screen.slice(4), s.screen.slice(4)));
+    tick();
+  } else if (s.screen === "card" && Date.now() - cardAt > 20000 && !$("#p-estado").hidden) {
+    loadCard($("#card-img"));  // o PC troca o cartão quando o estado muda; 20 s não pesa no relógio
+    cardAt = Date.now();
+  }
+  $("#screen-caption").textContent = s.screen === "card" ? `Cartão do Claude, some em ${s.card_ttl_s} s se o PC parar de renovar` : screenLabel(s);
+}
+let cityName = "";
+function tick() {
+  const now = new Date(), w = weatherInfo();
+  if (shownScreen === "weather") $("#screen").replaceChildren(faceSvg(currentFace(), now, w));
+  if (!$("#p-ajustes").hidden) faceButtons.forEach((b, i) => b.firstChild.replaceWith(faceSvg(i, now, w)));
+}
+setInterval(tick, 1000);
+
+function fact(label, value, sub) {
+  return h("div", { class: "row" }, h("div", { class: "label" }, label, sub && h("small", {}, sub)), h("div", { class: "val num" }, value));
+}
+async function loadStatus() {
+  const s = clockState = await getJson("/status");
+  $("#ver").textContent = "versão " + s.version;
+  $("#safe").hidden = !s.safe_mode;
+  for (const b of document.querySelectorAll("#card-mode button")) b.setAttribute("aria-pressed", String(+b.dataset.v === s.card_mode));
+  $("#mode-help").textContent = MODE_HELP[s.card_mode];
+  faceButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === s.face)));
+  drawScreen(s);
+  $("#facts").replaceChildren(
+    fact("Na tela", screenLabel(s)),
+    fact("Wi-Fi", signal(s.rssi), s.reconnects ? `${s.reconnects} reconexões desde que ligou` : "sem quedas desde que ligou"),
+    fact("Ligado há", uptime(s.uptime_s), "último reinício: " + s.reset_reason),
+    fact("Hora", h("span", {}, h("span", { class: "dot" + (s.time_synced ? "" : " off") }), s.time_synced ? "sincronizada" : "esperando a internet")),
+    fact("Espaço livre", kb(s.fs_free)),
+    fact("Memória livre", kb(s.heap_free)),
+    fact("Firmware", s.version));
+  markLive();
+  syncButtons();
+}
+const MODE_HELP = [
+  "O cartão do Claude fica por cima enquanto há atividade; 30 min depois, volta a rotação.",
+  "O cartão só aparece quando alguma sessão está esperando a sua resposta.",
+  "O cartão nunca aparece: fica a rotação de GIFs e relógio.",
+];
+for (const b of document.querySelectorAll("#card-mode button")) b.onclick = async () => {
+  try {
+    await api("/set?card_mode=" + b.dataset.v);
+    toast("Tela principal: " + b.textContent);
+  } catch (e) { fail(e); }
+  loadStatus().catch(fail);
+};
+
+// ---------- rotação ----------
+let saved = [], draft = [];
+const same = () => JSON.stringify(saved) === JSON.stringify(draft);
+async function loadRotation() {
+  const [rot, lib] = await Promise.all([getJson("/rotation"), getJson("/gif/list")]);
+  library = lib.files.map(f => f.name).sort();
+  saved = rot.map(i => i.type === "gif" ? { type: "gif", name: i.name, seconds: i.seconds } : { type: "weather", seconds: i.seconds });
+  draft = structuredClone(saved);
+  renderRotation();
+}
+async function refreshLibrary() {
+  library = (await getJson("/gif/list")).files.map(f => f.name).sort();
+  renderRotation();
+}
+function renderRotation() {
+  const list = $("#rot-list");
+  if (!draft.length) {
+    list.replaceChildren(h("div", { class: "empty" }, "Rotação vazia: fica só o relógio. Adicione GIFs abaixo para alternar."));
+  } else {
+    list.replaceChildren(...draft.map((it, i) => {
+      const isGif = it.type === "gif", missing = isGif && !library.includes(it.name);
+      const pic = isGif ? (missing ? "?" : gifImg(it.name)) : faceSvg(currentFace(), new Date(), weatherInfo());
+      const secs = h("input", { type: "number", class: "field num", min: 1, max: 3600, value: it.seconds, "aria-label": "Segundos na tela",
+        oninput: e => { it.seconds = Math.max(1, Math.min(3600, parseInt(e.target.value, 10) || 1)); syncButtons(); } });
+      return h("div", { class: "row", "data-i": i },
+        h("div", { class: "thumb" }, pic),
+        h("div", { class: "label" }, isGif ? it.name : "Relógio",
+          missing ? h("small", { class: "missing" }, "GIF apagado; o relógio pula este item") : h("small", { class: "live", "data-live": isGif ? "gif:" + it.name : "weather" })),
+        secs, h("span", { class: "unit" }, "s"),
+        h("button", { class: "icon-btn", title: "Subir", "aria-label": "Subir", disabled: i === 0, onclick: () => move(i, -1) }, icon("i-up")),
+        h("button", { class: "icon-btn", title: "Descer", "aria-label": "Descer", disabled: i === draft.length - 1, onclick: () => move(i, 1) }, icon("i-down")),
+        h("button", { class: "icon-btn del", title: "Tirar da rotação", "aria-label": "Tirar da rotação", onclick: () => { draft.splice(i, 1); renderRotation(); } }, icon("i-x")));
+    }));
+  }
+  const add = $("#rot-add");
+  add.replaceChildren(h("option", { value: "" }, "Relógio"), ...library.map(n => h("option", { value: n }, n)));
+  syncButtons();
+  markLive();
+}
+function move(i, d) { [draft[i], draft[i + d]] = [draft[i + d], draft[i]]; renderRotation(); }
+function syncButtons() {
+  const dirty = !same();
+  $("#rot-save").disabled = !dirty && !(clockState && clockState.safe_mode);  // no modo seguro, salvar de novo é o que tira dele
+  $("#rot-undo").disabled = !dirty;
+  $("#rot-add-btn").disabled = draft.length >= 16;
+  $("#rot-count").textContent = `${draft.length} de 16 itens` + (dirty ? " · mudanças não salvas" : "");
+}
+function markLive() {
+  if (!clockState) return;
+  for (const el of document.querySelectorAll("[data-live]")) el.textContent = el.dataset.live === clockState.screen ? "na tela agora" : "";
+}
+$("#rot-add-btn").onclick = () => {
+  const v = $("#rot-add").value;
+  draft.push(v ? { type: "gif", name: v, seconds: 30 } : { type: "weather", seconds: 60 });
+  renderRotation();
+};
+$("#rot-undo").onclick = () => { draft = structuredClone(saved); renderRotation(); };
+$("#rot-save").onclick = async () => {
+  $("#rot-save").disabled = true;
+  try {
+    await api("/rotation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+    toast("Rotação salva");
+    await loadRotation();
+    loadStatus().catch(() => {});
+  } catch (e) { fail(e); syncButtons(); }
+};
+
+// ---------- GIFs ----------
+async function loadGifs() {
+  const lib = await getJson("/gif/list");
+  library = lib.files.map(f => f.name).sort();
+  const grid = $("#gif-grid");
+  if (!lib.files.length) grid.replaceChildren(h("div", { class: "empty", style: "grid-column:1/-1" }, "Nenhum GIF guardado ainda."));
+  else grid.replaceChildren(...lib.files.sort((a, b) => a.name.localeCompare(b.name)).map(f => {
+    const del = h("button", { class: "icon-btn del", title: "Apagar", "aria-label": "Apagar " + f.name }, icon("i-trash"));
+    del.onclick = () => {
+      const sure = h("button", { class: "confirm" }, "Apagar?");
+      sure.onclick = () => api("/gif/delete?name=" + encodeURIComponent(f.name)).then(() => { forgetGif(f.name); toast(f.name + " apagado"); return loadGifs(); }).catch(fail);
+      del.replaceWith(sure);
+      sure.focus();
+      setTimeout(() => sure.isConnected && sure.replaceWith(del), 4000);
+    };
+    return h("div", { class: "gif" }, h("div", { class: "pic" }, gifImg(f.name, f.name)),
+      h("div", { class: "meta" }, h("div", {}, h("b", { title: f.name }, f.name), h("small", { class: "num" }, kb(f.size))), del));
+  }));
+  $("#gif-space").textContent = kb(lib.fs_free) + " livres no relógio (64 KB ficam de reserva).";
+}
+function cleanName(n) {
+  const base = n.replace(/\.gif$/i, "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+/, "");
+  return (base.slice(0, 27) || "gif") + ".gif";
+}
+async function checkGif(file) {
+  const b = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+  if (b.length < 10 || String.fromCharCode(...b.slice(0, 4)) !== "GIF8") return "não é um GIF";
+  const w = b[6] | b[7] << 8, hgt = b[8] | b[9] << 8;
+  if (w > 240 || hgt > 240) return `tem ${w}×${hgt}; o limite é 240×240`;
+  return "";
+}
+function upload(file, name, onProgress) {
+  return queued(() => new Promise((ok, no) => {
+    const x = new XMLHttpRequest(), fd = new FormData();
+    fd.append("file", file, name);
+    x.open("POST", "/gif/upload?name=" + encodeURIComponent(name));
+    x.upload.onprogress = e => e.lengthComputable && onProgress(e.loaded / e.total);
+    x.onload = () => x.status === 200 ? ok() : no(new Error(x.responseText || "o relógio respondeu " + x.status));
+    x.onerror = () => no(new Error("o relógio não respondeu"));
+    x.send(fd);
+  }));
+}
+async function sendFiles(files) {
+  const q = $("#queue");
+  q.hidden = false;
+  q.replaceChildren();
+  let sent = 0;
+  for (const file of files) {
+    const name = cleanName(file.name), bar = h("i"), note = h("small", {}, "esperando");
+    q.append(h("div", { class: "row" }, h("div", { class: "label" }, name, note), h("div", { class: "bar" }, bar)));
+    const problem = await checkGif(file);
+    if (problem) { note.textContent = problem; note.className = "missing"; continue; }
+    note.textContent = "enviando";
+    try {
+      await upload(file, name, p => bar.style.width = (p * 100).toFixed(0) + "%");
+      bar.style.width = "100%";
+      forgetGif(name);
+      note.textContent = library.includes(name) ? "enviado (substituiu o anterior)" : "enviado";
+      sent++;
+    } catch (e) { note.textContent = e.message; note.className = "missing"; }
+  }
+  if (sent) { toast(sent === 1 ? "GIF enviado" : `${sent} GIFs enviados`); loadGifs().catch(fail); }
+}
+$("#file").onchange = e => { sendFiles([...e.target.files]); e.target.value = ""; };
+const drop = $("#drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); sendFiles([...e.dataTransfer.files]); };
+
+// ---------- ajustes ----------
+async function loadSettings() {
+  const s = await getJson("/settings");
+  cityName = s.city;
+  for (const k of ["brightness", "night_brightness"]) { const r = $("#s-" + k); r.value = s[k]; r.nextElementSibling.textContent = s[k] + "%"; }
+  for (const k of ["night_start", "night_end"]) $("#s-" + k).value = s[k];
+  for (const b of document.querySelectorAll("#s-gamma button")) b.setAttribute("aria-pressed", String(+b.dataset.v === s.gamma));
+  $("#s-city").value = s.city;
+  $("#s-city").dataset.saved = s.city;
+  $("#s-city-save").hidden = true;
+  faceButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === s.face)));
+  if (clockState) clockState.face = s.face;
+  tick();
+}
+async function set(key, value, label) {
+  try {
+    await api(`/set?${key}=${encodeURIComponent(value)}`);
+    toast(label + " salvo");
+  } catch (e) { fail(e); }
+  await loadSettings().catch(fail);
+}
+for (const k of ["night_start", "night_end"]) {
+  const sel = $("#s-" + k);
+  for (let i = 0; i < 24; i++) sel.append(h("option", { value: i }, String(i).padStart(2, "0") + ":00"));
+  sel.onchange = () => set(k, sel.value, k === "night_start" ? "Início do modo noturno" : "Fim do modo noturno");
+}
+for (const k of ["brightness", "night_brightness"]) {
+  const r = $("#s-" + k);
+  r.oninput = () => r.nextElementSibling.textContent = r.value + "%";
+  r.onchange = () => set(k, r.value, k === "brightness" ? "Brilho" : "Brilho noturno");
+}
+for (const b of document.querySelectorAll("#s-gamma button")) b.onclick = () => set("gamma", b.dataset.v, "Gama");
+const city = $("#s-city");
+city.oninput = () => $("#s-city-save").hidden = city.value.trim() === city.dataset.saved;
+city.onkeydown = e => e.key === "Enter" && !$("#s-city-save").hidden && $("#s-city-save").click();
+$("#s-city-save").onclick = () => set("city", city.value.trim(), "Cidade");
+
+// ---------- início ----------
+showPane();
+api("/settings").then(t => { cityName = JSON.parse(t).city; }).catch(() => {});
+loadStatus().catch(fail);
+setInterval(() => document.visibilityState === "visible" && loadStatus().catch(() => {}), 5000);
+</script>
+</body>
+</html>

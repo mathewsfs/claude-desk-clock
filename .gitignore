@@ -1,0 +1,11 @@
+firmware/.pio/
+firmware/include/secrets.h
+__pycache__/
+cards/last_card.jpg
+.superpowers/
+cards/
+assets/clawd/*.gif
+assets/clawd/NOTICE-mascot-studio.md
+# material do fabricante: direitos dele, não vai para o repositório público
+docs/firmware-original/
+docs/web-ui-original/
