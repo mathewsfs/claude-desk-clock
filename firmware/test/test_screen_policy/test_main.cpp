@@ -1,3 +1,4 @@
+#include <initializer_list>
 #include <string.h>
 #include <unity.h>
 
@@ -102,24 +103,68 @@ static void noturno_vira_a_meia_noite() {
     TEST_ASSERT_FALSE(is_night(3, 4, 4));
 }
 
-static void cartao_visivel_por_modo() {
+static void cartao_visivel_nos_cinco_modos() {
     Card normal{}, urgente{};
     card_set(normal, 1000, 180);
     card_set(urgente, 1000, 180, true);
-    // 0: Claude por cima
-    TEST_ASSERT_TRUE(card_visible(normal, 2000, 0));
-    TEST_ASSERT_TRUE(card_visible(urgente, 2000, 0));
-    // 1: só quando precisa de você
-    TEST_ASSERT_FALSE(card_visible(normal, 2000, 1));
-    TEST_ASSERT_TRUE(card_visible(urgente, 2000, 1));
-    // 2: nunca
-    TEST_ASSERT_FALSE(card_visible(normal, 2000, 2));
-    TEST_ASSERT_FALSE(card_visible(urgente, 2000, 2));
+    // 0 só relógio e 1 só GIF: nunca
+    for (int mode = 0; mode <= 1; ++mode) {
+        TEST_ASSERT_FALSE(card_visible(normal, 2000, mode));
+        TEST_ASSERT_FALSE(card_visible(urgente, 2000, mode));
+    }
+    // 2 só Claude: sempre que houver
+    TEST_ASSERT_TRUE(card_visible(normal, 2000, 2));
+    TEST_ASSERT_TRUE(card_visible(urgente, 2000, 2));
+    // 3 e 4: só quando chamar
+    for (int mode = 3; mode <= 4; ++mode) {
+        TEST_ASSERT_FALSE(card_visible(normal, 2000, mode));
+        TEST_ASSERT_TRUE(card_visible(urgente, 2000, mode));
+    }
     // vencido não aparece em modo nenhum
-    TEST_ASSERT_FALSE(card_visible(urgente, 1000 + 180000, 0));
+    TEST_ASSERT_FALSE(card_visible(urgente, 1000 + 180000, 2));
     // reenvio sem urgente desliga o urgente
     card_set(urgente, 3000, 180, false);
-    TEST_ASSERT_FALSE(card_visible(urgente, 4000, 1));
+    TEST_ASSERT_FALSE(card_visible(urgente, 4000, 3));
+}
+
+static bool a_b_exist(const char* name) { return strcmp(name, "a.gif") == 0 || strcmp(name, "b.gif") == 0; }
+
+static const RotationItem LISTA[] = {{false, "", 60}, {true, "sumiu.gif", 30}, {true, "a.gif", 30}};
+
+static void modos_de_relogio_escolhem_relogio() {
+    for (int mode : {0, 2, 4})
+        TEST_ASSERT_EQUAL(PICK_CLOCK, screen_pick(mode, "b.gif", LISTA, 3, -1, a_b_exist));
+}
+
+static void fixo_existente_vence_a_lista() {
+    TEST_ASSERT_EQUAL(PICK_FIXED, screen_pick(1, "b.gif", LISTA, 3, -1, a_b_exist));
+    TEST_ASSERT_EQUAL(PICK_FIXED, screen_pick(3, "b.gif", LISTA, 3, 2, a_b_exist));
+}
+
+static void fixo_apagado_volta_a_alternar() {
+    TEST_ASSERT_EQUAL(2, screen_pick(1, "sumiu.gif", LISTA, 3, -1, a_b_exist));
+}
+
+static void lista_pula_relogio_e_gif_apagado() {
+    TEST_ASSERT_EQUAL(2, screen_pick(3, "", LISTA, 3, -1, a_b_exist));
+    TEST_ASSERT_EQUAL(2, screen_pick(3, "", LISTA, 3, 2, a_b_exist));
+}
+
+static void mesmo_gif_tocando_continua() {
+    TEST_ASSERT_TRUE(screen_keep(0, 0, true));  // lista de um GIF só: o fim do tempo não recomeça a animação
+}
+
+static void gif_diferente_ou_parado_abre_de_novo() {
+    TEST_ASSERT_FALSE(screen_keep(1, 0, true));
+    TEST_ASSERT_FALSE(screen_keep(0, 0, false));  // GIF trocado no envio: o player foi fechado
+    TEST_ASSERT_FALSE(screen_keep(0, -1, true));  // modo trocado: escolhe de novo
+    TEST_ASSERT_FALSE(screen_keep(PICK_CLOCK, PICK_CLOCK, true));
+}
+
+static void sem_gif_mostravel_mostra_relogio() {
+    TEST_ASSERT_EQUAL(PICK_CLOCK, screen_pick(1, "", LISTA, 1, -1, a_b_exist));
+    TEST_ASSERT_EQUAL(PICK_CLOCK, screen_pick(1, "", LISTA, 0, -1, a_b_exist));
+    TEST_ASSERT_EQUAL(PICK_CLOCK, screen_pick(3, "sumiu.gif", LISTA, 2, -1, a_b_exist));
 }
 
 int main() {
@@ -136,6 +181,13 @@ int main() {
     RUN_TEST(proximo_pula_gif_inexistente_e_da_a_volta);
     RUN_TEST(proximo_sem_nada_mostravel);
     RUN_TEST(noturno_vira_a_meia_noite);
-    RUN_TEST(cartao_visivel_por_modo);
+    RUN_TEST(cartao_visivel_nos_cinco_modos);
+    RUN_TEST(modos_de_relogio_escolhem_relogio);
+    RUN_TEST(fixo_existente_vence_a_lista);
+    RUN_TEST(fixo_apagado_volta_a_alternar);
+    RUN_TEST(lista_pula_relogio_e_gif_apagado);
+    RUN_TEST(sem_gif_mostravel_mostra_relogio);
+    RUN_TEST(mesmo_gif_tocando_continua);
+    RUN_TEST(gif_diferente_ou_parado_abre_de_novo);
     return UNITY_END();
 }

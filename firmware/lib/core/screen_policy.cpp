@@ -24,8 +24,8 @@ bool card_keep(Card& card, uint32_t now_ms, uint32_t ttl_s) {
 
 void card_clear(Card& card) { card.present = false; }
 
-bool card_visible(const Card& card, uint32_t now_ms, int card_mode) {
-    return card_active(card, now_ms) && (card_mode == 0 || (card_mode == 1 && card.urgent));
+bool card_visible(const Card& card, uint32_t now_ms, int mode) {
+    return card_active(card, now_ms) && (mode == 2 || ((mode == 3 || mode == 4) && card.urgent));
 }
 
 uint32_t card_remaining_s(const Card& card, uint32_t now_ms) {
@@ -73,6 +73,23 @@ int rotation_next(const RotationItem* items, int n, int current, bool (*exists)(
             return i;
     }
     return -1;
+}
+
+bool mode_shows_gifs(int mode) { return mode == 1 || mode == 3; }
+
+bool screen_keep(int pick, int current, bool gif_playing) { return gif_playing && pick >= 0 && pick == current; }
+
+int screen_pick(int mode, const char* fixed, const RotationItem* items, int n, int current, bool (*exists)(const char* name)) {
+    if (!mode_shows_gifs(mode))
+        return PICK_CLOCK;
+    if (fixed[0] && exists(fixed))
+        return PICK_FIXED;
+    for (int step = 1; step <= n; ++step) {
+        int i = ((current < 0 ? -1 : current) + step) % n;
+        if (items[i].is_gif && exists(items[i].name))
+            return i;
+    }
+    return PICK_CLOCK;
 }
 
 bool is_night(int hour, int start, int end) {

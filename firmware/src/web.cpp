@@ -236,18 +236,18 @@ static void handle_status() {
         if (*p != '"' && *p != '\\')
             desc[o++] = *p;
     desc[o] = '\0';
-    char body[640];
+    char body[704];
     snprintf(body, sizeof body,
              "{\"version\":\"%s\",\"uptime_s\":%lu,\"reset_reason\":\"%s\",\"heap_free\":%u,"
              "\"fs_free\":%u,\"rssi\":%d,\"reconnects\":%u,\"ap_active\":%s,"
              "\"backlight\":%d,\"backlight_inverted\":%s,\"screen\":\"%s\",\"card_ttl_s\":%u,\"time_synced\":%s,"
-             "\"gamma\":%d,\"safe_mode\":%s,\"card_mode\":%d,\"face\":%d,\"temp\":%s,\"weather_desc\":\"%s\"}",
+             "\"gamma\":%d,\"safe_mode\":%s,\"mode\":%d,\"face\":%d,\"gif_fixed\":\"%s\",\"temp\":%s,\"weather_desc\":\"%s\"}",
              APP_VERSION, static_cast<unsigned long>(millis() / 1000), ESP.getResetReason().c_str(),
              ESP.getFreeHeap(), static_cast<unsigned>(fs_free()), WiFi.RSSI(),
              static_cast<unsigned>(net_reconnects()), net_ap_active() ? "true" : "false", backlight_level(),
              backlight_inverted() ? "true" : "false", screen, static_cast<unsigned>(screen_card_remaining_s()),
              clock_synced() ? "true" : "false", settings().gamma, screen_safe_mode() ? "true" : "false",
-             settings().card_mode, settings().face, temp_json, desc);
+             settings().mode, settings().face, settings().gif_fixed, temp_json, desc);
     server.send(200, "application/json", body);
 }
 
@@ -354,8 +354,9 @@ static void handle_settings_get() {
     doc["night_end"] = s.night_end;
     doc["city"] = s.city;
     doc["gamma"] = s.gamma;
-    doc["card_mode"] = s.card_mode;
+    doc["mode"] = s.mode;
     doc["face"] = s.face;
+    doc["gif_fixed"] = s.gif_fixed;
     String body;
     serializeJson(doc, body);
     server.send(200, "application/json", body);
@@ -374,6 +375,10 @@ static void handle_gif_delete() {
     }
     screen_release(path.c_str());
     LittleFS.remove(path);
+    if (name == settings().gif_fixed) {  // o fixo sumiu: volta a alternar
+        settings().gif_fixed[0] = '\0';
+        settings_save();
+    }
     server.send(200, TEXT, "ok");
 }
 
@@ -419,7 +424,7 @@ static void handle_set() {
                   {"night_start", &next.night_start, 0, 23},
                   {"night_end", &next.night_end, 0, 23},
                   {"gamma", &next.gamma, 1, 8},
-                  {"card_mode", &next.card_mode, 0, 2},
+                  {"mode", &next.mode, 0, 4},
                   {"face", &next.face, 0, FACE_COUNT - 1}};
     bool any = false;
     for (Field& f : fields) {
@@ -437,6 +442,21 @@ static void handle_set() {
     }
     bool gamma_changed = next.gamma != settings().gamma;
     bool face_changed = next.face != settings().face;
+    if (server.hasArg("gif_fixed")) {
+        any = true;
+        String fixed = server.arg("gif_fixed");
+        if (!fixed.isEmpty() && !valid_name(fixed.c_str())) {
+            server.send(400, TEXT, "nome inválido");
+            return;
+        }
+        if (!fixed.isEmpty() && !LittleFS.exists(String(GIF_DIR) + fixed)) {
+            server.send(404, TEXT, "GIF não existe");
+            return;
+        }
+        strncpy(next.gif_fixed, fixed.c_str(), sizeof next.gif_fixed - 1);
+        next.gif_fixed[sizeof next.gif_fixed - 1] = '\0';
+    }
+    bool main_asked = server.hasArg("mode") || server.hasArg("gif_fixed");  // mesmo valor de novo também tira do modo seguro
     bool city_changed = false;
     if (server.hasArg("city")) {
         any = true;
@@ -450,7 +470,7 @@ static void handle_set() {
         next.city[sizeof next.city - 1] = '\0';
     }
     if (!any) {
-        server.send(400, TEXT, "use brightness, night_brightness, night_start, night_end, city, gamma, card_mode ou face");
+        server.send(400, TEXT, "use brightness, night_brightness, night_start, night_end, city, gamma, mode, face ou gif_fixed");
         return;
     }
     settings() = next;
@@ -462,6 +482,8 @@ static void handle_set() {
         weather_refresh_now();
     if (gamma_changed)
         display_set_gamma(next.gamma);
+    if (main_asked)
+        screen_main_changed();
     if (face_changed)
         screen_face_changed();
     server.send(200, TEXT, "ok");

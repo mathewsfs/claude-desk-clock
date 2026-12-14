@@ -26,11 +26,27 @@ SOUND_DIR = "/usr/share/sounds/freedesktop/stereo"
 SOUNDS = {"waiting": "message-new-instant.oga", "done": "complete.oga"}
 SOUND_GAP = 2
 OFFLINE_ALERT_AFTER = 10 * 60  # relógio sem responder por isso vira notificação no PC
+MODE_EVERY = 30                # lê no /status o modo da tela escolhido no relógio
 PROBE_EVERY = 2 * 60           # sem envio nenhum (modo relógio, nada mudando), testa se ele responde
 REAP_EVERY = 60                # procura arquivos de sessões cujo terminal já fechou
 STATE_DIR = os.environ.get("SMART_CLOCK_STATE_DIR", os.path.expanduser("~/.local/state/smart-clock/sessions"))
 
 log = logging.getLogger("smart-clock")
+
+
+def card_wanted(mode, waiting, idle_s):
+    """Vale a pena ter o cartão no relógio? Modos: 0 só relógio, 1 só GIF, 2 só Claude, 3 e 4 Claude quando chamar.
+
+    Nos modos 0 e 1 o relógio não mostraria; nos 3 e 4 só mostra urgente. Sem modo conhecido (relógio antigo ou
+    sem resposta), vale a regra antiga: o cartão sai depois de CLOCK_AFTER_IDLE sem atividade.
+    """
+    if mode == 2:
+        return True
+    if mode in (0, 1):
+        return False
+    if mode in (3, 4):
+        return waiting > 0
+    return idle_s < CLOCK_AFTER_IDLE
 
 
 class Pusher:
@@ -185,8 +201,10 @@ def run():
     watch = ClockWatch(time.time())
     last_reap = 0.0
     last_active = time.time()
-    clock_mode = False        # sem cartão: o relógio mostra a rotação dele (hora + clima, GIFs)
+    clock_mode = False        # sem cartão: o relógio mostra o que o modo dele manda (relógio ou GIFs)
     last_clear_try = 0.0
+    screen_mode = None        # modo da tela lido do relógio (None até a primeira leitura)
+    last_mode_read = 0.0
     while True:
         now = time.time()
         if now - last_reap >= REAP_EVERY:
@@ -198,14 +216,22 @@ def run():
         sounds.update(summary.sessions, now)
         if summary.state in ("working", "waiting"):
             last_active = now
-        want_clock = now - last_active >= CLOCK_AFTER_IDLE
+        if now - last_mode_read >= MODE_EVERY:
+            last_mode_read = now
+            try:
+                screen_mode = clock_api.status().get("mode")
+                watch.ok(now)
+            except Exception as exc:
+                watch.fail(now)
+                log.warning("não consegui ler o modo da tela: %s", exc)
+        want_clock = not card_wanted(screen_mode, summary.waiting, now - last_active)
         if want_clock and not clock_mode and now - last_clear_try >= MIN_UPLOAD_GAP:
             last_clear_try = now
             try:
                 pusher.clear()
                 watch.ok(now)
                 clock_mode = True
-                log.info("sem atividade há %d min: o cartão sai e fica a rotação do relógio", CLOCK_AFTER_IDLE // 60)
+                log.info("cartão sai (modo da tela %s, %d esperando, %d min sem atividade)", screen_mode, summary.waiting, (now - last_active) // 60)
             except Exception as exc:
                 watch.fail(now)
                 log.warning("falha ao tirar o cartão: %s", exc)

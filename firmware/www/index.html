@@ -153,7 +153,7 @@ svg.face { width: 100%; height: auto; fill: none; stroke: none; stroke-width: 1;
   .row { flex-wrap: wrap; gap: 8px 10px; }
   .faces { grid-template-columns: repeat(3, 1fr); }
   .seg.wide { display: grid; width: 100%; }
-  .add-row .row .label { flex-basis: 100%; }
+  .add-row .row .label, #how .label { flex-basis: 100%; }
   .actions .note { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -189,10 +189,10 @@ svg.face { width: 100%; height: auto; fill: none; stroke: none; stroke-width: 1;
     <section id="p-estado">
       <h1>Estado</h1>
       <p class="lead">O que o relógio está mostrando agora e como ele está.</p>
-      <div class="alert" id="safe" hidden><svg><use href="#i-warn"/></svg><div><b>Modo seguro</b><br>O relógio reiniciou por uma falha e deixou a rotação de lado, mostrando só hora e clima. Confira os GIFs e salve a rotação de novo para voltar ao normal.</div></div>
+      <div class="alert" id="safe" hidden><svg><use href="#i-warn"/></svg><div><b>Modo seguro</b><br>O relógio reiniciou por uma falha e deixou os GIFs de lado, mostrando só o relógio. Confira os GIFs e salve a rotação (ou escolha o modo de novo) para voltar ao normal.</div></div>
       <div class="group main-mode">
         <div class="row"><div class="label">Tela principal<small id="mode-help">&nbsp;</small></div>
-          <div class="seg wide" role="group" aria-label="Tela principal" id="card-mode"><button data-v="0">Claude por cima</button><button data-v="1">Só quando precisar de mim</button><button data-v="2">Só GIF e relógio</button></div></div>
+          <div class="seg wide" role="group" aria-label="Tela principal" id="screen-mode"><button data-v="0">Só relógio</button><button data-v="1">Só GIF</button><button data-v="2">Só Claude</button><button data-v="3">GIF + Claude</button><button data-v="4">Relógio + Claude</button></div></div>
       </div>
       <div class="overview">
         <div>
@@ -205,11 +205,16 @@ svg.face { width: 100%; height: auto; fill: none; stroke: none; stroke-width: 1;
 
     <section id="p-rotacao" hidden>
       <h1>Rotação</h1>
-      <p class="lead">A sequência que passa na tela quando o cartão do Claude não está por cima. Cada item fica o tempo indicado e depois vem o próximo.</p>
+      <p class="lead">Os GIFs dos modos Só GIF e GIF + Claude. Alternando, cada um fica o tempo indicado e depois vem o próximo.</p>
+      <div class="group main-mode" id="how">
+        <div class="row"><div class="label">Como passar<small id="how-help">&nbsp;</small></div>
+          <select class="field" id="gif-fixed" aria-label="GIF fixo" hidden></select>
+          <div class="seg" role="group" aria-label="Como passar os GIFs" id="gif-how"><button data-v="">Alternar a lista</button><button data-v="1">Um fixo</button></div></div>
+      </div>
       <div class="group" id="rot-list"></div>
       <div class="group add-row" style="margin-top:12px">
         <div class="row">
-          <div class="label">Adicionar à rotação</div>
+          <div class="label">Adicionar à lista</div>
           <select class="field" id="rot-add" aria-label="Item para adicionar"></select>
           <button class="btn" id="rot-add-btn"><svg><use href="#i-plus"/></svg>Adicionar</button>
         </div>
@@ -223,7 +228,7 @@ svg.face { width: 100%; height: auto; fill: none; stroke: none; stroke-width: 1;
 
     <section id="p-gifs" hidden>
       <h1>GIFs</h1>
-      <p class="lead">Os GIFs guardados no relógio. Cabem até 240×240 pixels; maior que isso, reduza antes (no PC, <code>clock_api.py gif add</code> reduz sozinho).</p>
+      <p class="lead">Os GIFs guardados no relógio. A tela tem 240×240 pixels: GIF maior é reduzido aqui mesmo antes de enviar.</p>
       <div class="drop" id="drop">
         <svg style="width:22px;height:22px;margin-bottom:4px"><use href="#i-upload"/></svg><br>
         Arraste GIFs para cá ou <label for="file">escolha no computador</label>
@@ -478,12 +483,13 @@ async function loadStatus() {
   const s = clockState = await getJson("/status");
   $("#ver").textContent = "versão " + s.version;
   $("#safe").hidden = !s.safe_mode;
-  for (const b of document.querySelectorAll("#card-mode button")) b.setAttribute("aria-pressed", String(+b.dataset.v === s.card_mode));
-  $("#mode-help").textContent = MODE_HELP[s.card_mode];
+  for (const b of document.querySelectorAll("#screen-mode button")) b.setAttribute("aria-pressed", String(+b.dataset.v === s.mode));
+  $("#mode-help").textContent = MODE_HELP[s.mode] || "";
+  renderHow();
   faceButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === s.face)));
   drawScreen(s);
   $("#facts").replaceChildren(
-    fact("Na tela", screenLabel(s)),
+    fact("Na tela", screenLabel(s), "modo " + (MODE_NAMES[s.mode] || "?")),
     fact("Wi-Fi", signal(s.rssi), s.reconnects ? `${s.reconnects} reconexões desde que ligou` : "sem quedas desde que ligou"),
     fact("Ligado há", uptime(s.uptime_s), "último reinício: " + s.reset_reason),
     fact("Hora", h("span", {}, h("span", { class: "dot" + (s.time_synced ? "" : " off") }), s.time_synced ? "sincronizada" : "esperando a internet")),
@@ -493,15 +499,18 @@ async function loadStatus() {
   markLive();
   syncButtons();
 }
+const MODE_NAMES = ["Só relógio", "Só GIF", "Só Claude", "GIF + Claude quando chamar", "Relógio + Claude quando chamar"];
 const MODE_HELP = [
-  "O cartão do Claude fica por cima enquanto há atividade; 30 min depois, volta a rotação.",
-  "O cartão só aparece quando alguma sessão está esperando a sua resposta.",
-  "O cartão nunca aparece: fica a rotação de GIFs e relógio.",
+  "Só o relógio. O cartão do Claude não aparece.",
+  "Só os GIFs da Rotação. O cartão do Claude não aparece.",
+  "O cartão do Claude o tempo todo, com o que cada sessão está fazendo.",
+  "Os GIFs da Rotação; o cartão do Claude entra quando alguma sessão espera você.",
+  "O relógio; o cartão do Claude entra quando alguma sessão espera você.",
 ];
-for (const b of document.querySelectorAll("#card-mode button")) b.onclick = async () => {
+for (const b of document.querySelectorAll("#screen-mode button")) b.onclick = async () => {
   try {
-    await api("/set?card_mode=" + b.dataset.v);
-    toast("Tela principal: " + b.textContent);
+    await api("/set?mode=" + b.dataset.v);
+    toast("Tela: " + MODE_NAMES[b.dataset.v]);
   } catch (e) { fail(e); }
   loadStatus().catch(fail);
 };
@@ -512,7 +521,7 @@ const same = () => JSON.stringify(saved) === JSON.stringify(draft);
 async function loadRotation() {
   const [rot, lib] = await Promise.all([getJson("/rotation"), getJson("/gif/list")]);
   library = lib.files.map(f => f.name).sort();
-  saved = rot.map(i => i.type === "gif" ? { type: "gif", name: i.name, seconds: i.seconds } : { type: "weather", seconds: i.seconds });
+  saved = rot.filter(i => i.type === "gif").map(i => ({ type: "gif", name: i.name, seconds: i.seconds }));  // item de relógio de listas antigas sai
   draft = structuredClone(saved);
   renderRotation();
 }
@@ -523,17 +532,16 @@ async function refreshLibrary() {
 function renderRotation() {
   const list = $("#rot-list");
   if (!draft.length) {
-    list.replaceChildren(h("div", { class: "empty" }, "Rotação vazia: fica só o relógio. Adicione GIFs abaixo para alternar."));
+    list.replaceChildren(h("div", { class: "empty" }, "Lista vazia: nos modos de GIF fica o relógio. Adicione GIFs abaixo."));
   } else {
     list.replaceChildren(...draft.map((it, i) => {
-      const isGif = it.type === "gif", missing = isGif && !library.includes(it.name);
-      const pic = isGif ? (missing ? "?" : gifImg(it.name)) : faceSvg(currentFace(), new Date(), weatherInfo());
+      const missing = !library.includes(it.name);
       const secs = h("input", { type: "number", class: "field num", min: 1, max: 3600, value: it.seconds, "aria-label": "Segundos na tela",
         oninput: e => { it.seconds = Math.max(1, Math.min(3600, parseInt(e.target.value, 10) || 1)); syncButtons(); } });
       return h("div", { class: "row", "data-i": i },
-        h("div", { class: "thumb" }, pic),
-        h("div", { class: "label" }, isGif ? it.name : "Relógio",
-          missing ? h("small", { class: "missing" }, "GIF apagado; o relógio pula este item") : h("small", { class: "live", "data-live": isGif ? "gif:" + it.name : "weather" })),
+        h("div", { class: "thumb" }, missing ? "?" : gifImg(it.name)),
+        h("div", { class: "label" }, it.name,
+          missing ? h("small", { class: "missing" }, "GIF apagado; o relógio pula este item") : h("small", { class: "live", "data-live": "gif:" + it.name })),
         secs, h("span", { class: "unit" }, "s"),
         h("button", { class: "icon-btn", title: "Subir", "aria-label": "Subir", disabled: i === 0, onclick: () => move(i, -1) }, icon("i-up")),
         h("button", { class: "icon-btn", title: "Descer", "aria-label": "Descer", disabled: i === draft.length - 1, onclick: () => move(i, 1) }, icon("i-down")),
@@ -541,8 +549,9 @@ function renderRotation() {
     }));
   }
   const add = $("#rot-add");
-  add.replaceChildren(h("option", { value: "" }, "Relógio"), ...library.map(n => h("option", { value: n }, n)));
+  add.replaceChildren(...library.map(n => h("option", { value: n }, n)));
   syncButtons();
+  renderHow();
   markLive();
 }
 function move(i, d) { [draft[i], draft[i + d]] = [draft[i + d], draft[i]]; renderRotation(); }
@@ -550,7 +559,7 @@ function syncButtons() {
   const dirty = !same();
   $("#rot-save").disabled = !dirty && !(clockState && clockState.safe_mode);  // no modo seguro, salvar de novo é o que tira dele
   $("#rot-undo").disabled = !dirty;
-  $("#rot-add-btn").disabled = draft.length >= 16;
+  $("#rot-add-btn").disabled = draft.length >= 16 || !library.length;
   $("#rot-count").textContent = `${draft.length} de 16 itens` + (dirty ? " · mudanças não salvas" : "");
 }
 function markLive() {
@@ -559,9 +568,32 @@ function markLive() {
 }
 $("#rot-add-btn").onclick = () => {
   const v = $("#rot-add").value;
-  draft.push(v ? { type: "gif", name: v, seconds: 30 } : { type: "weather", seconds: 60 });
+  if (!v) return;
+  draft.push({ type: "gif", name: v, seconds: 30 });
   renderRotation();
 };
+function renderHow() {
+  if (!clockState) return;
+  const fixed = clockState.gif_fixed || "", sel = $("#gif-fixed"), key = fixed + "|" + library.join("|");
+  for (const b of document.querySelectorAll("#gif-how button")) b.setAttribute("aria-pressed", String(!!b.dataset.v === !!fixed));
+  $("#gif-how [data-v='1']").disabled = !library.length;
+  sel.hidden = !fixed;
+  if (sel.dataset.k !== key) {  // sem refazer a cada 5 s: fecharia a lista aberta no celular
+    sel.dataset.k = key;
+    sel.replaceChildren(...library.map(n => h("option", { value: n, selected: n === fixed }, n)));
+  }
+  $("#how-help").textContent = fixed ? "Fica só este GIF; a lista abaixo fica guardada." : library.length ? "Passa a lista abaixo, um GIF de cada vez." : "Envie um GIF na aba GIFs primeiro.";
+}
+async function setFixed(name) {
+  try {
+    await api("/set?gif_fixed=" + encodeURIComponent(name));
+    toast(name ? "Fixo: " + name : "Alternando a lista");
+  } catch (e) { fail(e); }
+  loadStatus().catch(fail);
+}
+$("#gif-how [data-v='']").onclick = () => setFixed("");
+$("#gif-how [data-v='1']").onclick = () => setFixed(clockState.gif_fixed || (draft.find(i => library.includes(i.name)) || {}).name || library[0]);
+$("#gif-fixed").onchange = e => setFixed(e.target.value);
 $("#rot-undo").onclick = () => { draft = structuredClone(saved); renderRotation(); };
 $("#rot-save").onclick = async () => {
   $("#rot-save").disabled = true;
@@ -574,6 +606,21 @@ $("#rot-save").onclick = async () => {
 };
 
 // ---------- GIFs ----------
+// a lista da Rotação acompanha a biblioteca: GIF enviado entra (30 s), GIF apagado sai
+async function syncList(add, remove) {
+  const fix = list => {
+    const out = list.filter(i => !remove.includes(i.name));
+    for (const name of add) if (out.length < 16 && !out.some(i => i.name === name)) out.push({ type: "gif", name, seconds: 30 });
+    return out;
+  };
+  const now = (await getJson("/rotation")).filter(i => i.type === "gif").map(i => ({ type: "gif", name: i.name, seconds: i.seconds }));
+  const next = fix(now);
+  if (JSON.stringify(next) !== JSON.stringify(now))
+    await api("/rotation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next) });
+  draft = same() ? structuredClone(next) : fix(draft);  // mudança não salva na aba Rotação fica
+  saved = next;
+  renderRotation();
+}
 async function loadGifs() {
   const lib = await getJson("/gif/list");
   library = lib.files.map(f => f.name).sort();
@@ -583,7 +630,7 @@ async function loadGifs() {
     const del = h("button", { class: "icon-btn del", title: "Apagar", "aria-label": "Apagar " + f.name }, icon("i-trash"));
     del.onclick = () => {
       const sure = h("button", { class: "confirm" }, "Apagar?");
-      sure.onclick = () => api("/gif/delete?name=" + encodeURIComponent(f.name)).then(() => { forgetGif(f.name); toast(f.name + " apagado"); return loadGifs(); }).catch(fail);
+      sure.onclick = () => api("/gif/delete?name=" + encodeURIComponent(f.name)).then(() => { forgetGif(f.name); toast(f.name + " apagado"); return loadGifs(); }).then(() => syncList([], [f.name])).catch(fail);
       del.replaceWith(sure);
       sure.focus();
       setTimeout(() => sure.isConnected && sure.replaceWith(del), 4000);
@@ -593,16 +640,219 @@ async function loadGifs() {
   }));
   $("#gif-space").textContent = kb(lib.fs_free) + " livres no relógio (64 KB ficam de reserva).";
 }
+// ---- gif-reduce:start
+// Codifica quadros RGBA já no tamanho final num GIF animado, como o clock_api.py gif add: uma paleta só (corte
+// mediano numa amostra de até 8 quadros), sem pontilhado, e cada quadro grava só a área que mudou, com os pixels
+// parados dentro dela transparentes (índice 255, fora da paleta). Quadros iguais viram um só, somando o tempo.
+// Sem DOM: os testes rodam este bloco no node.
+function encodeGif(frames, w, h) {
+  const palette = medianCut(sampleColors(frames, w * h), 255), index = paletteIndex(palette);
+  const parts = [];
+  let prev = null;
+  for (const f of frames) {
+    const px = new Uint8Array(w * h);
+    for (let p = 0, q = 0; p < px.length; p++, q += 4) px[p] = index(f.rgba[q], f.rgba[q + 1], f.rgba[q + 2]);
+    const box = prev ? changedBox(prev, px, w, h) : { x: 0, y: 0, w, h };
+    if (!box) { parts[parts.length - 1].delay += f.delay; continue; }
+    parts.push({ box, px, prev, delay: f.delay });
+    prev = px;
+  }
+  const out = [];
+  const u16 = n => out.push(n & 255, n >> 8 & 255), str = s => { for (const c of s) out.push(c.charCodeAt(0)); };
+  str("GIF89a"); u16(w); u16(h); out.push(0xF7, 0, 0);
+  for (let i = 0; i < 256; i++) out.push(...(palette[i] || [0, 0, 0]));
+  out.push(0x21, 0xFF, 11); str("NETSCAPE2.0"); out.push(3, 1, 0, 0, 0);
+  for (const { box, px, prev, delay } of parts) {
+    out.push(0x21, 0xF9, 4, prev ? 0x05 : 0x04); u16(Math.max(2, Math.round(delay / 10))); out.push(prev ? 255 : 0, 0);  // descarte 1: fica o anterior
+    out.push(0x2C); u16(box.x); u16(box.y); u16(box.w); u16(box.h); out.push(0);
+    const sub = new Uint8Array(box.w * box.h);
+    for (let y = 0, o = 0; y < box.h; y++) for (let x = 0, p = (box.y + y) * w + box.x; x < box.w; x++, p++, o++)
+      sub[o] = prev && px[p] === prev[p] ? 255 : px[p];
+    lzw(sub, out);
+  }
+  out.push(0x3B);
+  return Uint8Array.from(out);
+}
+function sampleColors(frames, n) {
+  const picks = frames.filter((_, i) => i % Math.max(1, Math.floor(frames.length / 8)) === 0).slice(0, 8);
+  const step = Math.max(1, Math.ceil(picks.length * n / 24000)), colors = [];
+  for (const f of picks) for (let p = 0; p < n; p += step) colors.push(f.rgba[p * 4] << 16 | f.rgba[p * 4 + 1] << 8 | f.rgba[p * 4 + 2]);
+  return colors;
+}
+function medianCut(colors, max) {
+  const describe = list => {
+    let best = -1, ch = 0;
+    for (const shift of [16, 8, 0]) {
+      let lo = 255, hi = 0;
+      for (const c of list) { const v = c >> shift & 255; if (v < lo) lo = v; if (v > hi) hi = v; }
+      if (hi - lo > best) { best = hi - lo; ch = shift; }
+    }
+    return { list, range: best, shift: ch };
+  };
+  const boxes = [describe(colors)];
+  while (boxes.length < max) {
+    let i = -1;
+    boxes.forEach((b, k) => { if (b.range > 0 && (i < 0 || b.range * b.list.length > boxes[i].range * boxes[i].list.length)) i = k; });
+    if (i < 0) break;
+    const { list, shift } = boxes[i];
+    list.sort((a, b) => (a >> shift & 255) - (b >> shift & 255));
+    let mid = list.length >> 1;
+    while (mid < list.length - 1 && (list[mid] >> shift & 255) === (list[mid - 1] >> shift & 255)) mid++;
+    if ((list[mid] >> shift & 255) === (list[mid - 1] >> shift & 255)) mid = list.length >> 1;
+    boxes.splice(i, 1, describe(list.slice(0, mid)), describe(list.slice(mid)));
+  }
+  return boxes.map(({ list }) => {
+    let r = 0, g = 0, b = 0;
+    for (const c of list) { r += c >> 16 & 255; g += c >> 8 & 255; b += c & 255; }
+    return [r, g, b].map(v => Math.round(v / list.length));
+  });
+}
+function paletteIndex(palette) {
+  const cache = new Int16Array(32768).fill(-1);
+  return (r, g, b) => {
+    const key = r >> 3 << 10 | g >> 3 << 5 | b >> 3;
+    if (cache[key] < 0) {
+      let best = Infinity;
+      palette.forEach(([pr, pg, pb], i) => {
+        const d = (pr - r) ** 2 + (pg - g) ** 2 + (pb - b) ** 2;
+        if (d < best) { best = d; cache[key] = i; }
+      });
+    }
+    return cache[key];
+  };
+}
+function changedBox(a, b, w, h) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x] !== b[y * w + x]) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+// LZW do GIF com códigos de 8 bits; o momento de crescer o código segue o do decodificador (como no omggif)
+function lzw(px, out) {
+  const clear = 256, eoi = 257, bytes = [];
+  let size = 9, next = 258, table = new Map(), acc = 0, bits = 0;
+  const emit = code => { acc |= code << bits; bits += size; while (bits >= 8) { bytes.push(acc & 255); acc >>>= 8; bits -= 8; } };
+  out.push(8);
+  emit(clear);
+  let cur = px[0];
+  for (let i = 1; i < px.length; i++) {
+    const k = px[i], key = cur << 8 | k, found = table.get(key);
+    if (found !== undefined) { cur = found; continue; }
+    emit(cur);
+    if (next === 4096) { emit(clear); next = 258; size = 9; table = new Map(); }
+    else { if (next >= 1 << size) size++; table.set(key, next++); }
+    cur = k;
+  }
+  emit(cur);
+  emit(eoi);
+  if (bits > 0) bytes.push(acc & 255);
+  for (let i = 0; i < bytes.length; i += 255) { const n = Math.min(255, bytes.length - i); out.push(n); for (let j = 0; j < n; j++) out.push(bytes[i + j]); }
+  out.push(0);
+}
+// Lê o GIF aqui mesmo: o ImageDecoder do navegador só existe em HTTPS, e a página do relógio é HTTP. Compõe cada
+// quadro sobre fundo preto (transparência, entrelaçado, descartes 1, 2 e 3) e reduz pela média da área, como o
+// BOX do clock_api.py. Devolve { w, h, frames: [{ rgba, delay }] } no tamanho final.
+async function reduceGif(bytes, max) {
+  let p = 0;
+  const bad = () => { throw new Error("não consegui ler este GIF"); };
+  const u8 = () => p < bytes.length ? bytes[p++] : bad();
+  const u16 = () => u8() | u8() << 8;
+  const take = n => { if (p + n > bytes.length) bad(); p += n; return bytes.subarray(p - n, p); };
+  const blocks = () => { const parts = []; for (let n; (n = u8());) parts.push(take(n)); return parts; };
+  if (bytes.length < 13 || String.fromCharCode(bytes[0], bytes[1], bytes[2]) !== "GIF") bad();
+  p = 6;
+  const W = u16(), H = u16(), flags = u8();
+  p += 2;
+  const global = flags & 0x80 ? take(3 << ((flags & 7) + 1)) : null;
+  const k = Math.min(1, max / Math.max(W, H)), w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+  const xs = Array.from({ length: w + 1 }, (_, i) => Math.round(i * W / w)), ys = Array.from({ length: h + 1 }, (_, i) => Math.round(i * H / h));
+  const screen = new Uint8Array(W * H * 3), frames = [];
+  let gce = { disposal: 0, transparent: -1, delay: 0 };
+  for (let b; (b = u8()) !== 0x3B;) {
+    if (b === 0x21) {
+      const label = u8(), data = blocks();
+      if (label === 0xF9 && data[0] && data[0].length >= 4) {
+        const d = data[0];
+        gce = { disposal: d[0] >> 2 & 7, transparent: d[0] & 1 ? d[3] : -1, delay: (d[1] | d[2] << 8) * 10 };
+      }
+      continue;
+    }
+    if (b !== 0x2C) bad();
+    if (frames.length === 300) throw new Error("tem mais de 300 quadros; reduza no PC com clock_api.py gif add");
+    const x0 = u16(), y0 = u16(), fw = u16(), fh = u16(), f = u8();
+    const colors = f & 0x80 ? take(3 << ((f & 7) + 1)) : global || bad();
+    const minSize = u8();
+    const parts = blocks(), data = new Uint8Array(parts.reduce((n, a) => n + a.length, 0));
+    parts.reduce((o, a) => (data.set(a, o), o + a.length), 0);
+    const px = lzwDecode(minSize, data, fw * fh) || bad();
+    const rows = f & 0x40 ? [[0, 8], [4, 8], [2, 4], [1, 2]].flatMap(([s, step]) => Array.from({ length: Math.max(0, Math.ceil((fh - s) / step)) }, (_, i) => s + i * step)) : null;
+    const saved = gce.disposal === 3 ? screen.slice() : null;
+    for (let r = 0; r < fh; r++) {
+      const y = y0 + (rows ? rows[r] : r);
+      if (y >= H) continue;
+      for (let c = 0, q = r * fw; c < fw; c++, q++) {
+        const x = x0 + c, i = px[q];
+        if (x >= W || i === gce.transparent || i * 3 + 2 >= colors.length) continue;
+        const o = (y * W + x) * 3;
+        screen[o] = colors[i * 3]; screen[o + 1] = colors[i * 3 + 1]; screen[o + 2] = colors[i * 3 + 2];
+      }
+    }
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
+      let r = 0, g = 0, bl = 0, n = 0;
+      for (let y = ys[j]; y < ys[j + 1]; y++) for (let x = xs[i], q = (y * W + x) * 3; x < xs[i + 1]; x++, q += 3, n++) {
+        r += screen[q]; g += screen[q + 1]; bl += screen[q + 2];
+      }
+      rgba[o] = r / n; rgba[o + 1] = g / n; rgba[o + 2] = bl / n; rgba[o + 3] = 255;
+    }
+    frames.push({ rgba, delay: gce.delay > 10 ? gce.delay : 100 });  // como os navegadores: até 10 ms vira 100
+    if (gce.disposal === 2) for (let y = y0; y < Math.min(H, y0 + fh); y++) screen.fill(0, (y * W + x0) * 3, (y * W + Math.min(W, x0 + fw)) * 3);
+    if (saved) screen.set(saved);
+    gce = { disposal: 0, transparent: -1, delay: 0 };
+    if (frames.length % 8 === 0) await new Promise(r => setTimeout(r));  // deixa a página respirar
+  }
+  if (!frames.length) bad();
+  return { w, h, frames };
+}
+// LZW do GIF ao contrário; dados que acabam antes do fim deixam o resto do quadro com o índice 0, como os navegadores
+function lzwDecode(minSize, data, count) {
+  if (minSize < 1 || minSize > 11) return null;
+  const out = new Uint8Array(count), clear = 1 << minSize, eoi = clear + 1;
+  const prefix = new Int16Array(4096), suffix = new Uint8Array(4096), stack = new Uint8Array(4097);
+  for (let i = 0; i < clear; i++) suffix[i] = i;
+  let size = minSize + 1, next = eoi + 1, prev = -1, acc = 0, bits = 0, p = 0, o = 0;
+  while (o < count) {
+    while (bits < size) { if (p >= data.length) return out; acc |= data[p++] << bits; bits += 8; }
+    const code = acc & (1 << size) - 1;
+    acc >>>= size; bits -= size;
+    if (code === clear) { size = minSize + 1; next = eoi + 1; prev = -1; continue; }
+    if (code === eoi) break;
+    if (prev < 0) { if (code >= clear) return out; out[o++] = code; prev = code; continue; }
+    if (code > next) return out;
+    let c = code === next ? prev : code, sp = code === next ? 1 : 0;
+    while (c > eoi) { stack[sp++] = suffix[c]; c = prefix[c]; }
+    stack[sp++] = c;
+    if (code === next) stack[0] = c;  // KwKwK: a sequência anterior mais a primeira letra dela
+    while (sp && o < count) out[o++] = stack[--sp];
+    if (next < 4096) { prefix[next] = prev; suffix[next] = c; next++; if (next === 1 << size && size < 12) size++; }
+    prev = code;
+  }
+  return out;
+}
+// ---- gif-reduce:end
 function cleanName(n) {
   const base = n.replace(/\.gif$/i, "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+/, "");
   return (base.slice(0, 27) || "gif") + ".gif";
 }
-async function checkGif(file) {
+async function gifSize(file) {
   const b = new Uint8Array(await file.slice(0, 10).arrayBuffer());
-  if (b.length < 10 || String.fromCharCode(...b.slice(0, 4)) !== "GIF8") return "não é um GIF";
-  const w = b[6] | b[7] << 8, hgt = b[8] | b[9] << 8;
-  if (w > 240 || hgt > 240) return `tem ${w}×${hgt}; o limite é 240×240`;
-  return "";
+  if (b.length < 10 || String.fromCharCode(...b.slice(0, 4)) !== "GIF8") return null;
+  return [b[6] | b[7] << 8, b[8] | b[9] << 8];
+}
+async function shrinkGif(file) {
+  const { w, h, frames } = await reduceGif(new Uint8Array(await file.arrayBuffer()), 240);
+  return new Blob([encodeGif(frames, w, h)], { type: "image/gif" });
 }
 function upload(file, name, onProgress) {
   return queued(() => new Promise((ok, no) => {
@@ -619,22 +869,31 @@ async function sendFiles(files) {
   const q = $("#queue");
   q.hidden = false;
   q.replaceChildren();
-  let sent = 0;
+  const sent = [];
   for (const file of files) {
     const name = cleanName(file.name), bar = h("i"), note = h("small", {}, "esperando");
     q.append(h("div", { class: "row" }, h("div", { class: "label" }, name, note), h("div", { class: "bar" }, bar)));
-    const problem = await checkGif(file);
-    if (problem) { note.textContent = problem; note.className = "missing"; continue; }
-    note.textContent = "enviando";
+    const size = await gifSize(file);
+    if (!size) { note.textContent = "não é um GIF"; note.className = "missing"; continue; }
+    let body = file;
+    if (size[0] > 240 || size[1] > 240) {
+      note.textContent = `reduzindo de ${size[0]}×${size[1]}`;
+      try { body = await shrinkGif(file); } catch (e) { note.textContent = e.message; note.className = "missing"; continue; }
+    }
+    note.textContent = "enviando " + kb(body.size);
     try {
-      await upload(file, name, p => bar.style.width = (p * 100).toFixed(0) + "%");
+      await upload(body, name, p => bar.style.width = (p * 100).toFixed(0) + "%");
       bar.style.width = "100%";
       forgetGif(name);
       note.textContent = library.includes(name) ? "enviado (substituiu o anterior)" : "enviado";
-      sent++;
+      sent.push(name);
     } catch (e) { note.textContent = e.message; note.className = "missing"; }
   }
-  if (sent) { toast(sent === 1 ? "GIF enviado" : `${sent} GIFs enviados`); loadGifs().catch(fail); }
+  if (!sent.length) return;
+  const where = clockState && (clockState.mode === 1 || clockState.mode === 3) ? "" : "; aparece nos modos Só GIF e GIF + Claude";
+  toast((sent.length === 1 ? "GIF enviado e posto na Rotação" : `${sent.length} GIFs enviados e postos na Rotação`) + where);
+  await loadGifs().then(() => syncList(sent, [])).catch(fail);
+  loadStatus().catch(() => {});
 }
 $("#file").onchange = e => { sendFiles([...e.target.files]); e.target.value = ""; };
 const drop = $("#drop");

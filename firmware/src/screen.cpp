@@ -22,6 +22,7 @@ static bool card_reload = false;
 static uint32_t last_brightness_check = 0;
 static int applied_brightness = -1;
 static bool safe_mode = false;
+static char playing[32] = "";  // GIF na tela, para o /status
 
 static void gif_path(const char* name, char* out, size_t len) { snprintf(out, len, "%s%s", GIF_DIR, name); }
 
@@ -44,6 +45,8 @@ static void load_rotation() {
 }
 
 static void show_weather() {
+    if (mode == Mode::Weather)
+        return;  // nova tentativa sem GIF mostrável: redesenhar a tela toda piscaria a cada 30 s
     player_close();
     mode = Mode::Weather;
     weather_draw(true);
@@ -51,23 +54,24 @@ static void show_weather() {
 
 static void advance() {
     item_started_ms = millis();
-    int next = rotation_next(items, item_count, current_item, gif_exists);
-    if (next < 0) {
-        current_item = -1;
+    const Settings& s = settings();
+    int pick = screen_pick(s.mode, safe_mode ? "" : s.gif_fixed, items, item_count, current_item, gif_exists);
+    if (screen_keep(pick, current_item, mode == Mode::Gif))
+        return;
+    current_item = pick;
+    if (pick == PICK_CLOCK) {
         show_weather();
         return;
     }
-    current_item = next;
-    if (!items[next].is_gif) {
-        show_weather();
-        return;
-    }
+    const char* name = pick == PICK_FIXED ? s.gif_fixed : items[pick].name;
     char path[48];
-    gif_path(items[next].name, path, sizeof path);
+    gif_path(name, path, sizeof path);
     if (player_open(path)) {
         mode = Mode::Gif;
+        strncpy(playing, name, sizeof playing - 1);
+        playing[sizeof playing - 1] = '\0';
     } else {
-        show_weather();  // GIF corrompido: clima no lugar dele até o próximo item
+        show_weather();  // GIF corrompido: relógio no lugar dele até a próxima tentativa
     }
 }
 
@@ -99,7 +103,7 @@ void screen_loop() {
         last_brightness_check = now;
         apply_brightness();
     }
-    if (card_visible(card, now, settings().card_mode)) {
+    if (card_visible(card, now, settings().mode)) {
         if (mode != Mode::Card || card_reload) {
             card_reload = false;
             if (player_open(CARD_FILE)) {
@@ -112,8 +116,8 @@ void screen_loop() {
     } else if (mode == Mode::Card || mode == Mode::None) {
         current_item = -1;
         advance();
-    } else if (item_count > 0) {
-        // sem item mostrável (GIF ainda não enviado), tenta de novo a cada 30 s
+    } else if (mode_shows_gifs(settings().mode) && !(current_item == PICK_FIXED && mode == Mode::Gif)) {
+        // passa a lista; sem GIF mostrável (ainda não enviado, ou o fixo falhou), tenta de novo a cada 30 s
         uint32_t slot_ms = current_item >= 0 ? static_cast<uint32_t>(items[current_item].seconds) * 1000u : 30000u;
         if (now - item_started_ms >= slot_ms)
             advance();
@@ -160,6 +164,17 @@ void screen_release(const char* path) {
     }
 }
 
+void screen_main_changed() {
+    if (safe_mode) {
+        safe_mode = false;
+        load_rotation();
+    }
+    if (mode != Mode::Card) {
+        current_item = -1;
+        advance();
+    }
+}
+
 void screen_face_changed() {
     if (mode == Mode::Weather)
         weather_draw(true);
@@ -170,8 +185,8 @@ uint32_t screen_card_remaining_s() { return card_remaining_s(card, millis()); }
 void screen_name(char* out, size_t len) {
     if (mode == Mode::Card)
         snprintf(out, len, "card");
-    else if (mode == Mode::Gif && current_item >= 0)
-        snprintf(out, len, "gif:%s", items[current_item].name);
+    else if (mode == Mode::Gif)
+        snprintf(out, len, "gif:%s", playing);
     else
         snprintf(out, len, "weather");
 }
