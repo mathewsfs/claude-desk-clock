@@ -19,6 +19,8 @@ void screen_loop();
 void screen_card_updated(uint32_t ttl_s, bool urgent);
 // modelo da tela de hora trocado: redesenha se ela estiver na tela
 void screen_face_changed();
+// Modo da tela ou GIF fixo trocado: sai do modo seguro (é escolha do dono) e escolhe a tela de novo.
+void screen_main_changed();
 bool screen_card_keep(uint32_t ttl_s);
 void screen_card_clear();
 void screen_rotation_changed(const RotationItem* items, int n);

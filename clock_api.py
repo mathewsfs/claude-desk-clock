@@ -103,7 +103,7 @@ def rotation_set(items):
 
 
 def settings(**values):
-    """Chaves: brightness, night_brightness, night_start, night_end, city, gamma, card_mode, face."""
+    """Chaves: brightness, night_brightness, night_start, night_end, city, gamma, mode, face, gif_fixed."""
     return get("/set", values)
 
 
@@ -175,7 +175,7 @@ USAGE = """uso: clock_api.py COMANDO
   gif del NOME                apaga um GIF
   rotation get                lista da rotação
   rotation set JSON           ex.: '[{"type":"gif","name":"x.gif","seconds":60},{"type":"weather","seconds":60}]'
-  set CHAVE=VALOR ...         brightness, night_brightness, night_start, night_end, city, gamma, card_mode, face
+  set CHAVE=VALOR ...         brightness, night_brightness, night_start, night_end, city, gamma, mode, face, gif_fixed
   card clear                  tira o cartão da tela
   ota ARQUIVO.bin             grava firmware pela rede
   www ARQUIVO.html            envia a página de configuração"""

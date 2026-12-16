@@ -9,7 +9,7 @@ While Claude Code works, the clock shows a live card for each terminal:
 - which one is waiting for you, and for how long;
 - your weekly usage.
 
-When nothing is running it goes back to being a clock. That means a rotation of your GIFs and one of 5 clock faces, all set from a small web page the clock serves itself.
+Between calls it is a desk clock: one of 5 clock faces or your GIFs, all set from a small web page the clock serves itself.
 
 > Unofficial community project. Not affiliated with or endorsed by Anthropic.
 
@@ -20,20 +20,19 @@ When nothing is running it goes back to being a clock. That means a rotation of 
 ## What you get
 
 - **Claude Code status card.** Each session gets a coloured dot and a name, plus what it is doing and for how long. When a session needs you, a big "needs you" card appears with the reason and the command it wants to run. Sessions are listed in this order: waiting, running, done, idle.
-- **Choose the main screen.** Three modes:
-  - "Claude on top" shows the card while anything is active;
-  - "Only when it needs me" shows the card only when a session is waiting for you;
-  - "GIFs and clock only" never shows the card.
+- **Choose the main screen.** Five modes:
+  - "Clock only" and "GIF only" never show the card;
+  - "Claude only" shows the card all the time;
+  - "GIF + Claude" and "Clock + Claude" show your GIFs or the clock, and the card only when a session is waiting for you.
 - **Five clock faces:**
   - Classic: time, date, temperature and weather;
   - Giant: huge hours and minutes;
   - Analog: with a seconds hand;
   - Retro: amber 7-segment LED;
   - Words: the time written out in Portuguese ("são cinco e vinte e sete da tarde").
-- **GIF library and rotation.**
-  - Upload GIFs up to 240×240 by drag and drop.
-  - Build a rotation of GIFs and the clock, with seconds per item, kept in flash.
-  - `clock_api.py gif add` resizes larger GIFs for you.
+- **GIF library.**
+  - Upload GIFs by drag and drop. Anything larger than 240×240 is shrunk in the browser before it is sent; `clock_api.py gif add` does the same on the PC.
+  - Alternate a list of GIFs, with seconds per item, or keep one GIF fixed. Both are kept in flash. A GIF uploaded from the page joins the list, and deleting it takes it out.
 - **Configuration page served by the clock.** One HTML file stored in its flash, with nothing loaded from the internet.
   - It follows your system's light or dark theme and works on phone and desktop.
   - Settings: brightness, night mode, city and gamma.
@@ -69,8 +68,8 @@ statusline (optional) ──> usage.json ─────────────
                         ESP8266 clock (firmware/): card on top, or GIFs + clock faces
 ```
 
-- If the PC turns off, the card expires by itself and the clock goes back to its rotation.
-- After 30 min with nothing running or waiting, the daemon removes the card.
+- If the PC turns off, the card expires by itself and the clock goes back to the clock face or the GIFs, according to the mode.
+- The daemon reads the mode every 30 s. In "Claude only" the card stays; in the "+ Claude" modes it is sent only while a session waits for you; in "Clock only" and "GIF only" it is never sent.
 
 ## Requirements
 
@@ -136,7 +135,7 @@ The factory V1.0.6 accepts a firmware upload at `/update_ota`:
 cp .pio/build/relogio/firmware.bin /tmp/SDP_custom.bin
 curl -m 120 -F "update=@/tmp/SDP_custom.bin" -w "%{http_code}\n" http://$CLOCK_HOST/update_ota
 # wait up to 90 s
-curl http://$CLOCK_HOST/status          # {"version":"0.4.1", ...}
+curl http://$CLOCK_HOST/status          # {"version":"0.5.1", ...}
 ```
 
 From now on, updates go through **our** OTA, which needs the password from `secrets.h`:
@@ -263,8 +262,8 @@ The card's text is in Portuguese, the author's language. The strings are in `ren
 
 The page at `http://<clock-ip>/` has four tabs:
 - **Status:** what is on screen, with a live miniature, and the **main screen** mode.
-- **Rotation:** order, seconds per item, add and remove.
-- **GIFs:** upload by drag and drop, and delete.
+- **Rotation:** alternate the list (order, seconds per item, add and remove) or keep one GIF fixed.
+- **GIFs:** upload by drag and drop (larger GIFs are shrunk in the browser), and delete.
 - **Settings:** clock face, brightness, night mode, city and gamma.
 
 The clock serves one client at a time, so the page sends its requests one by one.
@@ -278,15 +277,15 @@ HTTP API (port 80). Errors come back as HTTP error codes with a short message:
 
 | Route | What it does |
 |---|---|
-| `GET /status` | version, free heap and flash, Wi-Fi signal, reconnects, current screen (`card`, `gif:<name>`, `weather`), card expiry, gamma, safe mode, `card_mode`, `face`, `temp`, `weather_desc` |
-| `POST /card?ttl=S&urgent=0\|1` (multipart `file`) | stores the card GIF for S seconds (1–3600); it shows on top according to `card_mode` |
+| `GET /status` | version, free heap and flash, Wi-Fi signal, reconnects, current screen (`card`, `gif:<name>`, `weather`), card expiry, gamma, safe mode, `mode`, `face`, `gif_fixed`, `temp`, `weather_desc` |
+| `POST /card?ttl=S&urgent=0\|1` (multipart `file`) | stores the card GIF for S seconds (1–3600); it shows according to `mode` |
 | `GET /card/keep?ttl=S` | renews it; 404 if it already expired |
 | `GET /card/clear`, `GET /card/file` | removes the card / returns it |
 | `POST /gif/upload` (multipart `file`, `?name=`) | stores a GIF up to 240×240 in `/gifs/`; keeps 64 KB free |
 | `GET /gif/list`, `GET /gif/delete?name=`, `GET /gif/file?name=` | the library |
-| `GET /rotation`, `POST /rotation` (JSON) | `[{"type":"gif","name":"x.gif","seconds":60},{"type":"weather","seconds":60}]`, up to 16; empty = clock only |
+| `GET /rotation`, `POST /rotation` (JSON) | `[{"type":"gif","name":"x.gif","seconds":60}]`, up to 16; `weather` items from older versions are accepted and skipped; empty = clock in the GIF modes |
 | `GET /settings` | current settings (no secrets) |
-| `GET /set?brightness=&night_brightness=&night_start=&night_end=&city=&gamma=&card_mode=&face=` | brightness 0–100; night hours 0–23 (may cross midnight); weather city; gamma 1/2/4/8; `card_mode` 0 Claude on top, 1 only when it needs you, 2 never; `face` 0 Classic, 1 Giant, 2 Analog, 3 Retro, 4 Words |
+| `GET /set?brightness=&night_brightness=&night_start=&night_end=&city=&gamma=&mode=&face=&gif_fixed=` | brightness 0–100; night hours 0–23 (may cross midnight); weather city; gamma 1/2/4/8; `mode` 0 clock only, 1 GIF only, 2 Claude only, 3 GIF + Claude when it needs you, 4 clock + Claude when it needs you; `face` 0 Classic, 1 Giant, 2 Analog, 3 Retro, 4 Words; `gif_fixed` a GIF from the library to keep on screen, empty to alternate the list (404 if it does not exist; deleting that GIF goes back to alternating) |
 | `POST /www/upload` (user + password, multipart `file`) | replaces the page (up to 64 KB) |
 | `POST /update` (user + password) | firmware OTA; `GET /restart` reboots |
 
@@ -295,21 +294,23 @@ The same things from the command line:
 ```bash
 python3 clock_api.py status
 python3 clock_api.py gif add ~/Downloads/something.gif nice.gif     # resizes to fit 240×240
-python3 clock_api.py rotation set '[{"type":"gif","name":"nice.gif","seconds":120},{"type":"weather","seconds":60}]'
-python3 clock_api.py set face=3 card_mode=1 brightness=40
+python3 clock_api.py rotation set '[{"type":"gif","name":"nice.gif","seconds":120},{"type":"gif","name":"other.gif","seconds":60}]'
+python3 clock_api.py set mode=3 face=3 brightness=40
+python3 clock_api.py set gif_fixed=nice.gif                                # gif_fixed= goes back to alternating
 python3 push_card.py "Title" "line 1" "line 2"                     # a 60 s notice on top of everything
 ```
 
 ## Recovery
 
-- **Safe mode.** If the clock reboots because of a crash (exception or watchdog), it boots ignoring the saved rotation and shows the clock only. `/status` then shows `"safe_mode":true`. To leave it, delete the suspect GIF and save the rotation again; the page's "Save" button stays enabled in safe mode for this.
+- **Safe mode.** If the clock reboots because of a crash (exception or watchdog), it boots ignoring the saved rotation and shows the clock only. `/status` then shows `"safe_mode":true`. To leave it, delete the suspect GIF and save the rotation again (or pick the mode again); the page's "Save" button stays enabled in safe mode for this.
 - **Rescue access point.** If Wi-Fi does not connect within 3 min of power-up, the clock opens the network from `AP_SSID`/`AP_PASS` and says so on screen. At `http://192.168.4.1/` you can change the Wi-Fi or upload firmware.
 - **Wi-Fi drops.** The clock reconnects by itself, and reboots after 10 min disconnected.
 - **Back to factory.** The vendor publishes firmware at github.com/JUZIPi-tech/SD_PRO (V1.1.8; we never ran it). Flash it with `clock_api.py ota`. Expect the vendor's setup access point, because the file system changes.
 
 ## Numbers and limits
 
-- **Memory.** Measured on 0.4.1: ~40 KB free heap on a clock face and ~17 KB with a GIF or the card playing. OTA works in both cases. On the ESP8266, string literals and libm's `sinf`/`cosf` tables (~1 KB) live in RAM, so the analog face uses its own small sine approximation.
+- **GIF space.** The library holds about 1.8 MB (64 KB stay free as a reserve). A 480×480 GIF of about 100 frames shrinks to 0.7–1.1 MB, so expect two or three of those. The page shrinks GIFs of up to 300 frames; longer ones go through `clock_api.py gif add`.
+- **Memory.** Measured on 0.5.0: ~40 KB free heap on a clock face and ~16.5 KB with a GIF or the card playing. OTA works in both cases (tested on 0.4.1, which uses the same RAM). On the ESP8266, string literals and libm's `sinf`/`cosf` tables (~1 KB) live in RAM, so the analog face uses its own small sine approximation.
 - **Flash wear.** The card is rewritten to flash on every change (at least 5 s apart, 20 s if only the tool changed), always to the same file. LittleFS spreads the wear.
 - **No password on most of the API.** Only the OTA and the page upload ask for one. Keep the clock on a network you trust.
 - **One client at a time.** That is how `ESP8266WebServer` works.
@@ -317,13 +318,13 @@ python3 push_card.py "Title" "line 1" "line 2"                     # a 60 s noti
 
 ## How it was built
 
-The whole project was designed and built with Claude Code in pair-programming sessions. It follows a short design doc, then a plan, then test-first execution, then an independent review. The design documents and plans are in `docs/` (in Portuguese). They record every decision, including the ones that went wrong, such as the factory display calibration that turned orange into blue.
+The whole project was designed and built with Claude Code in pair-programming sessions. It follows a short design doc, then a plan, then test-first execution, then an independent review. The design documents and plans are in `docs/` (in Portuguese). They record every decision, including the ones that went wrong, such as the factory display calibration that turned orange into blue, or the browser GIF decoder that only exists on HTTPS pages (the clock serves plain HTTP, so the page now reads GIFs with its own code).
 
 Tests:
 
 ```bash
 cd firmware && pio test -e native            # firmware logic
-python3 -m unittest discover -s tests        # PC side
+python3 -m unittest discover -s tests        # PC side (the page's GIF tests need Node; skipped without it)
 ```
 
 ## License
