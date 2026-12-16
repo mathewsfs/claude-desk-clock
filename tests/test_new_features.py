@@ -116,7 +116,7 @@ class NameFitTests(unittest.TestCase):
         import render
         from PIL import Image, ImageDraw
         draw = ImageDraw.Draw(Image.new("RGB", (10, 10)))
-        for name in ("curto", "Conexão com a VPS do Life Defender", "x" * 80):
+        for name in ("curto", "Conexão com o servidor de homologação", "x" * 80):
             text, fnt = render.fit_name(draw, name, (20, 18, 17), 150)
             self.assertLessEqual(draw.textlength(text, font=fnt), 150)
         self.assertEqual(render.fit_name(draw, "curto", (20, 18), 150)[0], "curto")
